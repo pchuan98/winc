@@ -1,0 +1,37 @@
+"""Package each local plugin as a separate installable ZIP."""
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from workspace import patched_source, root, target_dir
+
+
+def main():
+    manifests = sorted((root / "plugins").glob("*/plugin.json"))
+    if not manifests:
+        raise SystemExit("No plugins found in plugins/")
+
+    # The upstream CLI does not support all of our manifest fields.
+    subprocess.run(["cargo", "build", "--locked", "-p", "winc"],
+                   cwd=patched_source(), check=True)
+    cli = target_dir / "debug" / "winc.exe"
+    for manifest in manifests:
+        plugin = manifest.parent
+        info = json.loads(manifest.read_bytes())
+        version = info["version"]
+        if info["id"] != plugin.name or not version or any(c in version for c in "/\\:"):
+            raise SystemExit(f"Invalid plugin ID or version in {manifest}")
+        dest = root / "dist" / plugin.name
+        dest.mkdir(parents=True, exist_ok=True)
+        archive = dest / f"{plugin.name}-{version}.zip"
+        with TemporaryDirectory(dir=dest) as tmp:
+            output = Path(tmp) / archive.name
+            subprocess.run([cli, "plugin", "pack", plugin, "-o", output],
+                           cwd=root, check=True)
+            output.replace(archive)
+        print(archive)
+
+
+if __name__ == "__main__":
+    main()

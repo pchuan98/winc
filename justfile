@@ -5,3 +5,6 @@ run:
 
 pack:
     python scripts/pack.py
+
+pack-plugins:
+    python scripts/pack_plugins.py
