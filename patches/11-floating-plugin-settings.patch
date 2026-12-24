@@ -1,0 +1,407 @@
+diff --git a/crates/winc-app/src/app/plugins.rs b/crates/winc-app/src/app/plugins.rs
+index 1d97fb505bafad86fd50440078b57d076b668658..58f466f13ea2df820d8752860a10b3197027c205 100644
+--- a/crates/winc-app/src/app/plugins.rs
++++ b/crates/winc-app/src/app/plugins.rs
+@@ -1107,13 +1107,14 @@ impl App {
+                 }
+                 if plugin.owns_values() {
+                     let saved = self.config.plugins_settings.get(&manifest.id);
+-                    page.changed = manifest.settings.iter().any(|setting| {
+-                        if setting.is_secret() {
+-                            let state = self.plugin_secret_state(&manifest.id, &setting.key);
+-                            return state == secrets::SecretState::Set;
+-                        }
+-                        setting.value(saved) != &setting.default
+-                    });
++                    page.changed = self.floats_changed(manifest)
++                        || manifest.settings.iter().any(|setting| {
++                            if setting.is_secret() {
++                                let state = self.plugin_secret_state(&manifest.id, &setting.key);
++                                return state == secrets::SecretState::Set;
++                            }
++                            setting.value(saved) != &setting.default
++                        });
+                 }
+                 page.description.clone_from(&manifest.description);
+                 if !manifest.description.is_empty() {
+diff --git a/crates/winc-app/src/app/plugins/settings.rs b/crates/winc-app/src/app/plugins/settings.rs
+index 234f7b6a4396d5917d9a204ad3f437a3b7bf424f..d9f4cb42d86816a07b848af78bef645b658a5bfa 100644
+--- a/crates/winc-app/src/app/plugins/settings.rs
++++ b/crates/winc-app/src/app/plugins/settings.rs
+@@ -1,5 +1,6 @@
+ //! 设置页中的插件开关、设置项和选项。
+ 
++mod floating;
+ mod page;
+ mod shown;
+ 
+@@ -40,6 +41,7 @@ impl App {
+                                     _ => 0,
+                                 },
+                             })
++                            .chain(floating::rows(plugin))
+                             .collect()
+                     })
+             })
+@@ -183,10 +185,11 @@ impl App {
+ 
+     /// 返回设置项是否可编辑。
+     pub(crate) fn plugin_value_editable(&self, row: Setting) -> bool {
+-        self.plugin_setting(row).is_some_and(|(id, setting)| {
+-            !setting.is_secret()
+-                || self.plugin_secret_state(id, &setting.key) != SecretState::Unavailable
+-        })
++        self.float_field(row).is_some()
++            || self.plugin_setting(row).is_some_and(|(id, setting)| {
++                !setting.is_secret()
++                    || self.plugin_secret_state(id, &setting.key) != SecretState::Unavailable
++            })
+     }
+ 
+     /// 返回机密设置行 `row` 的状态，不是机密设置时返回 `None`。
+@@ -219,6 +222,9 @@ impl App {
+     }
+ 
+     pub(in crate::app) fn plugin_value_changed(&self, row: Setting) -> bool {
++        if let Some((id, key, _)) = self.float_field(row) {
++            return self.float_saved(id, key).is_some();
++        }
+         self.plugin_setting(row).is_some_and(|(id, setting)| {
+             if setting.is_secret() {
+                 return self.plugin_secret_state(id, &setting.key) == SecretState::Set;
+@@ -234,6 +240,14 @@ impl App {
+ 
+     pub(in crate::app) fn reset_plugin_value(&mut self, row: Setting) {
+         self.settings_cancel_field();
++        if let Some((id, key, _)) = self.float_field(row) {
++            let id = id.to_owned();
++            self.settings.selected = row;
++            if self.reset_floats(&[id], &[key]) {
++                self.save_floats();
++            }
++            return;
++        }
+         let Some((id, setting)) = self.plugin_setting(row) else {
+             return;
+         };
+@@ -277,18 +291,22 @@ impl App {
+             .filter(|setting| setting.is_secret())
+             .map(|setting| setting.key.clone())
+             .collect();
++        let floats = self.reset_all_floats(index);
+         if !secrets.is_empty() {
+             self.settings.selected = Setting::PluginHeader(index);
+             self.clear_plugin_secrets(&id, secrets);
+         }
+-        if self.config.plugins_settings.remove(&id).is_some() {
++        if self.config.plugins_settings.remove(&id).is_some() || floats {
+             self.settings.selected = Setting::PluginHeader(index);
+-            self.save_plugin_values();
++            self.save_floats();
+         }
+     }
+ 
+     /// 返回插件文本框或选项菜单显示的当前文字，以及 GitHub 令牌显示的文字。
+     pub(crate) fn plugin_value_text(&self, setting: Setting) -> Option<String> {
++        if let Some(text) = self.float_text(setting) {
++            return Some(text);
++        }
+         if setting == Setting::GithubToken {
+             return Some(self.github_token_text());
+         }
+@@ -481,6 +499,13 @@ impl App {
+     }
+ 
+     pub(in crate::app) fn commit_plugin_field(&mut self, row: Setting) {
++        if self.float_field(row).is_some() {
++            if let Some((_, field)) = &self.settings.editing {
++                let text = field.text().to_owned();
++                self.commit_float(row, &text);
++            }
++            return;
++        }
+         let Some((id, setting)) = self.plugin_setting(row) else {
+             return;
+         };
+diff --git a/crates/winc-app/src/app/plugins/settings/floating.rs b/crates/winc-app/src/app/plugins/settings/floating.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a834c3f6c86b89a4968dd0d4b70ff24d0a86d13
+--- /dev/null
++++ b/crates/winc-app/src/app/plugins/settings/floating.rs
+@@ -0,0 +1,196 @@
++//! Host-owned fields for floating keybindings. Keep overrides in keyboard.floating.
++use super::*;
++
++const FIELDS: [&str; 5] = ["width", "height", "opacity", "maxWidth", "maxHeight"];
++
++fn bindings(plugin: &Plugin) -> impl Iterator<Item = (&str, &Json)> {
++    let mut seen = std::collections::BTreeSet::new();
++    plugin.keybindings.iter().filter_map(move |binding| {
++        let options = binding.floating.as_ref()?;
++        let id = binding.target.id();
++        if !binding.platforms.contains(plugin::Platform::LOCAL) || !seen.insert(id) {
++            return None;
++        }
++        let owned = if let Some(page) = id.strip_prefix("page:") {
++            plugin
++                .pages
++                .iter()
++                .any(|p| p.panel && page == format!("{}.{}", plugin.id, p.id))
++        } else {
++            plugin
++                .commands
++                .iter()
++                .any(|c| c.terminal && id == format!("{}.{}", plugin.id, c.id))
++        };
++        owned.then_some((id, options))
++    })
++}
++
++pub(super) fn rows(plugin: &Plugin) -> Vec<PluginValueRow> {
++    let views: Vec<_> = bindings(plugin).collect();
++    let mut rows = Vec::new();
++    for &(id, _) in &views {
++        for (title, hint) in [
++            (t!("settings-float-width"), t!("settings-float-size-help")),
++            (t!("settings-float-height"), t!("settings-float-size-help")),
++            (
++                t!("settings-float-opacity"),
++                t!("settings-float-opacity-help"),
++            ),
++            (
++                t!("settings-float-max-width"),
++                t!("settings-float-limit-help"),
++            ),
++            (
++                t!("settings-float-max-height"),
++                t!("settings-float-limit-help"),
++            ),
++        ] {
++            rows.push(PluginValueRow {
++                kind: plugin::SettingType::String,
++                title: if views.len() > 1 {
++                    format!("{title} · {id}")
++                } else {
++                    title.to_owned()
++                },
++                description: hint.to_owned(),
++                checks: 0,
++            });
++        }
++    }
++    rows
++}
++
++fn parse(key: &str, text: &str) -> Option<Json> {
++    let text = text.trim();
++    let limit = matches!(key, "maxWidth" | "maxHeight");
++    let pixels = key != "opacity" && (limit || text.ends_with("px"));
++    let raw = if pixels {
++        text.strip_suffix("px").unwrap_or(text)
++    } else {
++        text.strip_suffix('%').unwrap_or(text)
++    };
++    let n = raw.trim().parse::<f64>().ok().filter(|n| n.is_finite())?;
++    if key == "opacity" {
++        (0.0..=100.0).contains(&n).then_some(Json::Number(n))
++    } else if pixels {
++        (n > 0. && n <= f32::MAX as f64).then_some(Json::Number(n))
++    } else {
++        (n > 0. && n <= 100.).then(|| Json::String(format!("{n}%")))
++    }
++}
++
++impl App {
++    pub(super) fn float_field(&self, row: Setting) -> Option<(&str, &'static str, &Json)> {
++        let Setting::PluginValue(index, at, plugin::SettingType::String) = row else {
++            return None;
++        };
++        let installed = self.plugin_at(index)?;
++        if !installed.owns_values() {
++            return None;
++        }
++        let plugin = installed.manifest.as_ref().ok()?;
++        let at = at.checked_sub(plugin.settings.len())?;
++        let (id, options) = bindings(plugin).nth(at / FIELDS.len())?;
++        Some((id, FIELDS[at % FIELDS.len()], options))
++    }
++
++    pub(super) fn float_saved(&self, id: &str, key: &str) -> Option<&Json> {
++        self.config.floating_windows.as_ref()?.get(id)?.get(key)
++    }
++
++    pub(super) fn float_text(&self, row: Setting) -> Option<String> {
++        let (id, key, defaults) = self.float_field(row)?;
++        let value = self.float_saved(id, key).or_else(|| defaults.get(key));
++        Some(match (key, value) {
++            ("opacity", _) => format!(
++                "{}%",
++                value
++                    .and_then(Json::as_number)
++                    .unwrap_or_else(|| f64::from(self.opacity_value(Setting::FloatingOpacity)))
++            ),
++            (_, Some(Json::Number(n))) => format!("{n}px"),
++            (_, Some(Json::String(s))) => s.clone(),
++            ("maxWidth" | "maxHeight", _) => String::new(),
++            _ => "70%".into(),
++        })
++    }
++
++    pub(in crate::app::plugins) fn floats_changed(&self, plugin: &Plugin) -> bool {
++        bindings(plugin).any(|(id, _)| FIELDS.iter().any(|k| self.float_saved(id, k).is_some()))
++    }
++
++    pub(super) fn reset_floats(&mut self, ids: &[String], keys: &[&str]) -> bool {
++        let Some(Json::Object(all)) = &mut self.config.floating_windows else {
++            return false;
++        };
++        let mut changed = false;
++        for id in ids {
++            if let Some(Json::Object(values)) = all.get_mut(id) {
++                for &key in keys {
++                    changed |= values.remove(key).is_some();
++                }
++                if values.is_empty() {
++                    all.remove(id);
++                }
++            }
++        }
++        if all.is_empty() {
++            self.config.floating_windows = None;
++        }
++        changed
++    }
++
++    pub(super) fn reset_all_floats(&mut self, index: usize) -> bool {
++        let Some(plugin) = self.plugin_at(index).and_then(|p| p.manifest.as_ref().ok()) else {
++            return false;
++        };
++        let ids: Vec<_> = bindings(plugin).map(|(id, _)| id.to_owned()).collect();
++        self.reset_floats(&ids, &FIELDS)
++    }
++
++    pub(super) fn save_floats(&mut self) {
++        self.reconcile_floating();
++        self.save_plugin_values();
++        self.refresh_plugin_reset_links();
++    }
++
++    pub(super) fn commit_float(&mut self, row: Setting, text: &str) {
++        let Some((id, key, _)) = self.float_field(row) else {
++            return;
++        };
++        let id = id.to_owned();
++        if text.trim().is_empty() {
++            self.reset_plugin_value(row);
++            return;
++        }
++        let Some(value) = parse(key, text) else {
++            let error = if key == "opacity" {
++                t!("settings-float-opacity-help")
++            } else if matches!(key, "maxWidth" | "maxHeight") {
++                t!("settings-float-limit-help")
++            } else {
++                t!("settings-float-size-help")
++            };
++            self.settings.error = Some((row, error.to_owned()));
++            self.request_redraw();
++            return;
++        };
++        self.settings_cancel_field();
++        if self.float_text(row).and_then(|s| parse(key, &s)).as_ref() == Some(&value) {
++            return;
++        }
++        let all = self
++            .config
++            .floating_windows
++            .get_or_insert_with(|| Json::Object(Default::default()));
++        let Json::Object(all) = all else { return };
++        let values = all
++            .entry(id)
++            .or_insert_with(|| Json::Object(Default::default()));
++        if let Json::Object(values) = values {
++            values.insert(key.into(), value);
++            self.save_floats();
++        }
++    }
++}
+diff --git a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
+index 4e2a8b3b08afb239a6e6c01638d4af6a3f6242e9..ae7514e0a9c5cda6cbefd3ba9869bf0a30336213 100644
+--- a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
++++ b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
+@@ -221,6 +221,37 @@ fn floating_terminal_is_not_a_panel_or_editor_tab() {
+     assert_eq!(app.floating_alpha(), 0.9);
+     app.config.ui_floating_opacity = Some(68.);
+     assert_eq!(app.floating_alpha(), 0.68);
++    let rows: Vec<_> = app.settings.listed.plugin_value_rows(0).collect();
++    assert_eq!(rows.len(), 5);
++    assert_eq!(app.plugin_value_text(rows[0]).as_deref(), Some("70%"));
++    assert_eq!(app.plugin_value_text(rows[2]).as_deref(), Some("68%"));
++    app.config.floating_windows = Some(Json::parse(r#"{"acme.term.show":{"x":4}}"#).unwrap());
++    app.settings_start_editing(rows[0]);
++    app.settings.editing.as_mut().unwrap().1.set_text("80%");
++    app.commit_plugin_field(rows[0]);
++    assert_eq!(
++        app.floating_rect().unwrap().w,
++        (layout.window.w * 0.8).round()
++    );
++    assert!(app.plugin_value_changed(rows[0]));
++    app.settings_start_editing(rows[2]);
++    app.settings.editing.as_mut().unwrap().1.set_text("45");
++    app.commit_plugin_field(rows[2]);
++    assert_eq!(app.floating_alpha(), 0.45);
++    app.reset_plugin_value(rows[2]);
++    assert_eq!(app.floating_alpha(), 0.68);
++    app.reset_plugin_settings(0);
++    assert_eq!(app.plugin_value_text(rows[0]).as_deref(), Some("70%"));
++    assert_eq!(
++        app.config
++            .floating_windows
++            .as_ref()
++            .unwrap()
++            .get("acme.term.show")
++            .unwrap()
++            .get("x"),
++        Some(&Json::Number(4.))
++    );
+     app.set_focus(Focus::Terminal);
+     let group = app.terminal.group_at;
+     assert!(app.terminal.is_float(group));
+diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
+index 501d0f7f0f8ef9991a5194c95b13e43250793187..4fc3a278e80c306236507f3c6ea07bb82295005a 100644
+--- a/crates/winc-i18n/locales/en-US/settings.ftl
++++ b/crates/winc-i18n/locales/en-US/settings.ftl
+@@ -233,6 +233,14 @@ settings-close-tab-on-double-click = Double-Click to Close Tabs
+ settings-rename-on-tab-click = Rename on Tab Click
+ settings-new-file-on-double-click = Double-Click Tab Bar to Create File
+ settings-background-image = Image
++settings-float-max-width = Maximum width
++settings-float-max-height = Maximum height
++settings-float-limit-help = Enter a positive size in logical pixels. Clear to reset.
++settings-float-width = Floating width
++settings-float-height = Floating height
++settings-float-opacity = Floating background opacity
++settings-float-size-help = Enter a percentage or pixels, e.g. 75% or 470px. Clear to reset.
++settings-float-opacity-help = Enter 0–100, e.g. 80%. Clear to reset.
+ settings-window-opacity = Window background opacity
+ settings-floating-opacity = Plugin overlay opacity
+ settings-window-opacity-desc = Windows with custom title bars. Text and icons stay sharp.
+diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
+index f7629b1137d9dbaf8fd408bc5816a4f452b8537a..f1f4fe01f84b80661b49b2530c4cf9363473250c 100644
+--- a/crates/winc-i18n/locales/zh-CN/settings.ftl
++++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
+@@ -233,6 +233,14 @@ settings-close-tab-on-double-click = 双击关闭标签页
+ settings-rename-on-tab-click = 单击标签页时重命名
+ settings-new-file-on-double-click = 双击标签栏新建文件
+ settings-background-image = 图片
++settings-float-max-width = 最大宽度
++settings-float-max-height = 最大高度
++settings-float-limit-help = 输入正数，单位为逻辑像素。留空恢复默认。
++settings-float-width = 悬浮窗宽度
++settings-float-height = 悬浮窗高度
++settings-float-opacity = 悬浮窗不透明度
++settings-float-size-help = 输入 1–100 的百分比或像素值，例如 75% 或 470px。留空恢复默认。
++settings-float-opacity-help = 输入 0–100，例如 80%。留空恢复默认。
+ settings-window-opacity = 窗口背景不透明度
+ settings-floating-opacity = 插件悬浮窗不透明度
+ settings-window-opacity-desc = 适用于 Windows 自绘标题栏，文字和图标保持清晰

@@ -1,0 +1,846 @@
+diff --git a/crates/winc-app/src/app/input/mouse/click.rs b/crates/winc-app/src/app/input/mouse/click.rs
+index 4d899cc2d89054c71092a2eb7c8cd7159631aa4e..f9b2aadba5a7a6a193e79e47987df76c42088638 100644
+--- a/crates/winc-app/src/app/input/mouse/click.rs
++++ b/crates/winc-app/src/app/input/mouse/click.rs
+@@ -904,6 +904,17 @@ impl App {
+             }
+             Target::TerminalHeader(hit) => {
+                 use crate::app::terminal::HeaderHit;
++                if self.floating_terminal() {
++                    self.focus_terminal_group_at(x, y);
++                    self.set_focus(Focus::Terminal);
++                    match hit {
++                        HeaderHit::Tab(i) => self.activate_terminal_tab(i),
++                        HeaderHit::Close(i) => self.close_terminal_tab_shown(i),
++                        HeaderHit::New => self.new_terminal_tab(),
++                        _ => {}
++                    }
++                    return;
++                }
+                 if matches!(hit, HeaderHit::Tab(_) | HeaderHit::New)
+                     && self.aux_tab_group(self.terminal.group_at)
+                 {
+diff --git a/crates/winc-app/src/app/input/mouse/target.rs b/crates/winc-app/src/app/input/mouse/target.rs
+index 3ab9538d52e56486100bdb8e49ae6707e048463e..c934a1883369424d5c054b481a4d9db6c12211df 100644
+--- a/crates/winc-app/src/app/input/mouse/target.rs
++++ b/crates/winc-app/src/app/input/mouse/target.rs
+@@ -464,6 +464,10 @@ impl App {
+             return Target::Blocked;
+         }
+         if !self.overlays.picker.open && self.floating_rect().is_some_and(|r| r.contains(x, y)) {
++            if self.floating_terminal() {
++                return hit(self.terminal_hits_at(x, y), x, y)
++                    .map_or(Target::Terminal, Target::TerminalHeader);
++            }
+             return self
+                 .hits
+                 .plugin_page
+diff --git a/crates/winc-app/src/app/plugins/floating.rs b/crates/winc-app/src/app/plugins/floating.rs
+index 9303ac515c8da239c7f17b9a7b79a995e3897a9d..9d430a704c49ef470694b7bef20913e97c28a77a 100644
+--- a/crates/winc-app/src/app/plugins/floating.rs
++++ b/crates/winc-app/src/app/plugins/floating.rs
+@@ -9,6 +9,7 @@ pub(crate) struct Visible {
+     pub(crate) terminal: bool,
+     pub(crate) hide: Option<Stroke>,
+     previous: Focus,
++    previous_tab: Option<u16>,
+     options: Json,
+ }
+ 
+@@ -85,6 +86,14 @@ impl App {
+             .is_some_and(|f| !f.terminal)
+     }
+ 
++    pub(in crate::app) fn native_float_shell(&self, id: &str) -> bool {
++        self.plugin_runtime.floating.as_ref().is_some_and(|view| {
++            view.terminal
++                && view.id == id
++                && view.options.get("nativeShell").and_then(Json::as_bool) == Some(true)
++        })
++    }
++
+     pub(crate) fn floating_terminal(&self) -> bool {
+         self.plugin_runtime
+             .floating
+@@ -126,13 +135,46 @@ impl App {
+             }
+             self.relayout();
+         }
++        let removed: Vec<_> = self
++            .terminal
++            .groups
++            .iter()
++            .enumerate()
++            .filter(|(_, g)| {
++                g.floating
++                    .as_ref()
++                    .is_some_and(|id| !self.floating_binding(id))
++            })
++            .flat_map(|(i, _)| self.terminal.group_tabs(i).iter().map(|t| t.id))
++            .collect();
++        for id in removed {
++            self.confirmed_terminal_close(id, true);
++        }
+     }
+ 
+     pub(in crate::app) fn hide_floating(&mut self) {
+         let Some(view) = self.plugin_runtime.floating.take() else {
+             return;
+         };
+-        self.close_floating_page();
++        if view.terminal {
++            if let Some(group) = self
++                .terminal
++                .groups
++                .iter_mut()
++                .find(|g| g.floating.as_ref() == Some(&view.id))
++            {
++                group.shown = false;
++            }
++            let next = view
++                .previous_tab
++                .and_then(|id| self.terminal.group_of(id))
++                .or_else(|| self.terminal.panel_groups().next());
++            if let Some(at) = next {
++                self.rotate_terminal_group(at);
++            }
++        } else {
++            self.close_floating_page();
++        }
+         let focus = if view.previous == Focus::Terminal
+             && !self.terminal.group_shown(self.terminal.group_at)
+         {
+@@ -155,10 +197,13 @@ impl App {
+         if same {
+             return true;
+         }
+-        if !matches!(key, PluginKey::Code(_)) {
+-            return false;
+-        }
+-        let terminal = false;
++        let terminal = match key {
++            PluginKey::Command(i) => self
++                .contributions()
++                .is_some_and(|c| c.commands[i].command.terminal),
++            PluginKey::Code(_) => false,
++            _ => return false,
++        };
+         let (options, hide) = self.float_options(id, options);
+         self.plugin_runtime.floating = Some(Visible {
+             id: id.to_string(),
+@@ -166,8 +211,27 @@ impl App {
+             hide,
+             options,
+             previous: self.focus,
++            previous_tab: self.terminal.tabs.get(self.terminal.active).map(|t| t.id),
+         });
++        if terminal
++            && let Some(at) = self
++                .terminal
++                .groups
++                .iter()
++                .position(|g| g.floating.as_deref() == Some(id))
++            && (!self.terminal.group_tabs(at).is_empty() || self.terminal.floating_queued(id))
++        {
++            self.terminal.groups[at].shown = true;
++            self.rotate_terminal_group(at);
++            self.set_focus(Focus::Terminal);
++            self.relayout();
++            self.request_redraw();
++            return true;
++        }
+         let handled = match key {
++            PluginKey::Command(i) => {
++                self.run_plugin_command_at(i, super::interface::PluginTarget::Active)
++            }
+             PluginKey::Code(_) => {
+                 if let Some((plugin, page)) =
+                     id.strip_prefix("page:").and_then(|s| s.rsplit_once('.'))
+diff --git a/crates/winc-app/src/app/scroll/target.rs b/crates/winc-app/src/app/scroll/target.rs
+index bf77e21a0474fe660475251c79cbb2d50acda0b2..28e289d583a69d6e594d1150163344e5cfffe777 100644
+--- a/crates/winc-app/src/app/scroll/target.rs
++++ b/crates/winc-app/src/app/scroll/target.rs
+@@ -137,6 +137,9 @@ impl App {
+             && !self.settings.open
+             && self.floating_rect().is_some_and(|r| r.contains(x, y))
+         {
++            if self.floating_terminal() {
++                return ScrollTarget::Terminal;
++            }
+             return self
+                 .shown_panel_page()
+                 .map_or(ScrollTarget::Blocked, ScrollTarget::Page);
+diff --git a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
+index b9da853fad71b4be651e1eaf829af23e5f83faa7..4e2a8b3b08afb239a6e6c01638d4af6a3f6242e9 100644
+--- a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
++++ b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
+@@ -184,3 +184,164 @@ fn floating_plugin_from_terminal_uses_workspace_and_restores_focus() {
+     assert!(app.floating_rect().is_none());
+     delete_for_test(&dir).unwrap();
+ }
++
++#[test]
++fn floating_terminal_is_not_a_panel_or_editor_tab() {
++    use crate::app::terminal::TermTab;
++    let dir = sample_folder("floating-term");
++    let plugins = dir.join("plugins");
++    let text = r#"{
++        "id":"acme.term","name":"Term","version":"1.0.0","winc":">=0.2.0",
++        "permissions":["process"],
++        "contributes":{
++            "commands":[{"id":"show","title":"Show","in":"terminal","command":"tool"}],
++            "keybindings":[{"key":"ctrl+j","command":"acme.term.show",
++            "priority":true,"floating":{"hide":null}}]
++        }
++    }"#;
++    manifest(&plugins, "term", text);
++    let mut app = app_with(&dir.join("short.rs"), false);
++    app.config.plugins_enabled = Some(true);
++    app.config.terminal_enabled = Some(true);
++    app.config.plugins_active.insert("acme.term".into(), true);
++    app.state.approve_plugin(
++        "acme.term",
++        "1.0.0",
++        &[winc_config::plugin::Permission::Process],
++    );
++    app.receive_plugins(Some(Arc::new(PluginCatalog::load(plugins, &[], || true))));
++    app.close_settings();
++    app.terminal.primary.open = true;
++    app.terminal.tabs.push(TermTab::new(1, app.terminal_size()));
++    app.set_focus(Focus::Terminal);
++    paint(&mut app);
++    let layout = app.layout;
++    assert!(app.priority_shortcut(stroke("ctrl+j"), false));
++    assert!(app.floating_terminal());
++    assert_eq!(app.floating_alpha(), 0.9);
++    app.config.ui_floating_opacity = Some(68.);
++    assert_eq!(app.floating_alpha(), 0.68);
++    app.set_focus(Focus::Terminal);
++    let group = app.terminal.group_at;
++    assert!(app.terminal.is_float(group));
++    assert_eq!(app.terminal.queued_run_configs().len(), 1);
++    app.terminal
++        .tabs
++        .push(TermTab::new(42, app.terminal_size()));
++    paint(&mut app);
++    assert!(app.terminal.group_shown(group));
++    assert_eq!(app.layout.editor, layout.editor);
++    assert_eq!(app.layout.terminal, layout.terminal);
++    assert!(!app.priority_shortcut(stroke("escape"), false));
++    assert!(app.priority_shortcut(stroke("ctrl+j"), false));
++    assert_eq!(app.terminal.tabs[0].id, 1);
++    assert!(!app.terminal.group_shown(group));
++    assert!(app.priority_shortcut(stroke("ctrl+j"), false));
++    assert_eq!(app.terminal.tabs[0].id, 42);
++    assert_eq!(app.terminal.queued_run_configs().len(), 1);
++    delete_for_test(&dir).unwrap();
++}
++
++#[cfg(windows)]
++#[test]
++#[ignore = "needs WINC_PTY pointing at a built Windows helper"]
++fn floating_live_pty_roundtrip() {
++    let dir = sample_folder("floating-pty");
++    let root = dir.join("plugins");
++    manifest(
++        &root,
++        "example",
++        r#"{
++        "id":"example","name":"Terminal","version":"1.0.0","winc":">=0.2.0",
++        "permissions":[{"kind":"process","command":"cmd"}],
++        "contributes":{
++            "commands":[{"id":"show","title":"Show","in":"terminal","command":"cmd","args":["/d","/q"],"shell":false}],
++            "keybindings":[{"key":"ctrl+j","command":"example.show","floating":{"hide":null,"nativeShell":true}}]
++        }
++    }"#,
++    );
++    let mut app = app_with(&dir.join("short.rs"), false);
++    app.config.plugins_enabled = Some(true);
++    app.config.terminal_enabled = Some(true);
++    app.config.terminal_shell = Some("cmd.exe /d /q".into());
++    app.config.plugins_active.insert("example".into(), true);
++    app.state.approve_plugin(
++        "example",
++        "1.0.0",
++        &[winc_config::plugin::Permission::Program("cmd".into())],
++    );
++    reload_plugins(&mut app, &root);
++    app.close_settings();
++    paint(&mut app);
++    let before = app.layout.editor;
++    assert!(app.priority_shortcut(stroke("ctrl+j"), false));
++    let wait = |app: &mut App, check: fn(&App) -> bool| {
++        let begin = std::time::Instant::now();
++        while !check(app) {
++            app.poll_terminal();
++            app.sync_terminal();
++            app.after_terminal_frame();
++            if begin.elapsed().as_secs() >= 8 {
++                let lines = app.terminal.tabs.first().map(|t| {
++                    t.rows
++                        .iter()
++                        .filter(|r| !r.text.is_empty())
++                        .take(8)
++                        .map(|r| r.text.as_str())
++                        .collect::<Vec<_>>()
++                });
++                panic!(
++                    "terminal timed out: {lines:?}, error {:?}",
++                    app.terminal.error
++                );
++            }
++            std::thread::sleep(std::time::Duration::from_millis(15));
++        }
++    };
++    wait(&mut app, |a| {
++        a.terminal
++            .tabs
++            .first()
++            .is_some_and(|t| t.rows.iter().any(|r| r.text.contains('>')))
++    });
++    let id = app.terminal.tabs[0].id;
++    use crate::app::terminal::HeaderHit;
++    let press = |app: &mut App, target| {
++        paint(app);
++        let rect = app
++            .hits
++            .terminal
++            .iter()
++            .find(|(_, h)| *h == target)
++            .unwrap()
++            .0;
++        click(app, (rect.x + rect.w / 2., rect.y + rect.h / 2.));
++    };
++    press(&mut app, HeaderHit::New);
++    wait(&mut app, |a| a.terminal.tabs.len() == 2);
++    assert_eq!(app.terminal.active, 1);
++    press(&mut app, HeaderHit::Tab(0));
++    assert_eq!(app.terminal.active, 0);
++    press(&mut app, HeaderHit::Tab(1));
++    press(&mut app, HeaderHit::Close(1));
++    assert!(app.floating_terminal());
++    assert_eq!(app.terminal.tabs.len(), 1);
++    app.terminal_input(b"set FLOAT_MARK=held\r".to_vec());
++    assert!(app.priority_shortcut(stroke("ctrl+j"), false));
++    assert!(!app.floating_terminal());
++    assert!(app.priority_shortcut(stroke("ctrl+j"), false));
++    assert_eq!(app.terminal.tabs[0].id, id);
++    app.terminal_input(b"echo ok-%FLOAT_MARK%\r".to_vec());
++    wait(&mut app, |a| {
++        a.terminal.tabs[0]
++            .rows
++            .iter()
++            .any(|line| line.text.contains("ok-held"))
++    });
++    paint(&mut app);
++    assert_eq!(app.layout.editor, before);
++    app.terminal_input(b"exit 0\r".to_vec());
++    wait(&mut app, |a| !a.floating_terminal());
++    assert!(app.terminal.group_of(id).is_none());
++    delete_for_test(&dir).unwrap();
++}
+diff --git a/crates/winc-app/src/app/terminal.rs b/crates/winc-app/src/app/terminal.rs
+index 6dfb01813b8aba9d46c7961ee71fa8d186c68bd1..40de88f350561c8b45991cca0b2e675ca4cec031 100644
+--- a/crates/winc-app/src/app/terminal.rs
++++ b/crates/winc-app/src/app/terminal.rs
+@@ -799,14 +799,18 @@ impl App {
+         if self.terminal.crashed {
+             self.restart_terminal_tab();
+         }
+-        if self.terminal.split_into.is_none()
+-            && (self.terminal_in_editor() || !self.focus.in_terminal())
++        let floating = self.floating_terminal() && self.terminal.is_float(self.terminal.group_at);
++        if !floating
++            && self.terminal.split_into.is_none()
++            && (self.terminal_in_editor()
++                || self.terminal.is_float(self.terminal.group_at)
++                || !self.focus.in_terminal())
+         {
+             let group = self.ensure_terminal_panel_group();
+             self.blur_terminal_tab();
+             self.rotate_terminal_group(group);
+         }
+-        if !self.terminal_in_editor() {
++        if !floating && !self.terminal_in_editor() {
+             let dock = self.terminal.group_dock(self.terminal.group_at);
+             self.reveal_terminal_dock(dock);
+             self.set_dock_open(dock, true);
+@@ -901,6 +905,14 @@ impl App {
+ 
+     /// 确认框上确认了关掉终端 `id`；`whole` 为真时连同它所在的整个标签。
+     pub(crate) fn confirmed_terminal_close(&mut self, id: u16, whole: bool) {
++        if self.terminal.group_of(id).is_some_and(|i| {
++            self.terminal.is_float(i)
++                && self.terminal.groups[i].shown
++                && self.terminal.group_tabs(i).len() == 1
++                && (whole || self.terminal.group_tabs(i)[0].pane_count() == 1)
++        }) {
++            self.hide_floating();
++        }
+         let Some(at) = self.terminal.group_of(id) else {
+             return;
+         };
+@@ -1127,7 +1139,7 @@ impl App {
+         let other = t.dock_visible(Dock::Other);
+         if let Some(client) = &t.client {
+             for (at, group) in t.groups.iter_mut().enumerate() {
+-                let visible = if group.editor.is_some() {
++                let visible = if group.editor.is_some() || group.floating.is_some() {
+                     group.shown
+                 } else if group.dock == Dock::Other {
+                     other
+diff --git a/crates/winc-app/src/app/terminal/area.rs b/crates/winc-app/src/app/terminal/area.rs
+index 51754f0434571b8c1d800b42e0eada8d0c8384c6..aa4469bb8437f3557b1f167a699a5d5bf5805a39 100644
+--- a/crates/winc-app/src/app/terminal/area.rs
++++ b/crates/winc-app/src/app/terminal/area.rs
+@@ -85,6 +85,9 @@ impl App {
+     pub(in crate::app) fn sync_terminal_editor_visibility(&mut self) {
+         let active = self.editor.active().map(|doc| doc.id);
+         for group in &mut self.terminal.groups {
++            if group.floating.is_some() {
++                continue;
++            }
+             group.shown = group.editor.is_some_and(|document| {
+                 active == Some(document)
+                     || self
+diff --git a/crates/winc-app/src/app/terminal/groups.rs b/crates/winc-app/src/app/terminal/groups.rs
+index 689a3ebc1d91bf79bbbe0a570aab818f5ec8ee23..abb2a05526cd79b8fb8e829ae8187cbfbdcb1b36 100644
+--- a/crates/winc-app/src/app/terminal/groups.rs
++++ b/crates/winc-app/src/app/terminal/groups.rs
+@@ -18,6 +18,8 @@ const GROUP_MIN: f32 = 160.0;
+ /// 不在用的一栏。正在用的一栏在 `TerminalPanel::groups` 里只占位置、记份额。
+ #[derive(Default)]
+ pub(crate) struct TermGroup {
++    /// Exclusive, headerless plugin group, never listed in a dock.
++    pub floating: Option<String>,
+     /// 各标签。
+     pub tabs: Vec<TermTab>,
+     /// 这一栏正在看的标签。
+@@ -116,7 +118,11 @@ impl TerminalPanel {
+ 
+     /// 第 `at` 栏的内容是否正在显示。
+     pub(crate) fn group_shown(&self, at: usize) -> bool {
+-        match self.groups.get(at).filter(|group| group.editor.is_some()) {
++        match self
++            .groups
++            .get(at)
++            .filter(|group| group.editor.is_some() || group.floating.is_some())
++        {
+             Some(group) => group.shown,
+             None => self.dock_visible(self.group_dock(at)),
+         }
+@@ -124,10 +130,15 @@ impl TerminalPanel {
+ 
+     /// 停靠在终端面板里的栏，按排列顺序。
+     pub(crate) fn panel_groups(&self) -> impl Iterator<Item = usize> + '_ {
+-        (0..self.group_count()).filter(|&at| self.editor_at(at).is_none())
++        (0..self.group_count()).filter(|&at| self.editor_at(at).is_none() && !self.is_float(at))
++    }
++
++    /// Whether the group belongs to a floating plugin.
++    pub(crate) fn is_float(&self, at: usize) -> bool {
++        self.groups.get(at).is_some_and(|g| g.floating.is_some())
+     }
+ 
+-    /// 返回第 `at` 栏所属的停靠面板，省略分栏记录时使用默认面板。
++    /// Dock used by ordinary panel groups.
+     pub(crate) fn group_dock(&self, at: usize) -> Dock {
+         self.groups
+             .get(at)
+@@ -136,8 +147,9 @@ impl TerminalPanel {
+ 
+     /// 按排列顺序返回指定面板的栏序号，不包含编辑器终端。
+     pub(crate) fn dock_groups(&self, dock: Dock) -> impl DoubleEndedIterator<Item = usize> + '_ {
+-        (0..self.group_count())
+-            .filter(move |&at| self.editor_at(at).is_none() && self.group_dock(at) == dock)
++        (0..self.group_count()).filter(move |&at| {
++            self.editor_at(at).is_none() && !self.is_float(at) && self.group_dock(at) == dock
++        })
+     }
+ 
+     /// 上一次使用的栏属于指定面板时返回该栏，否则返回该面板第一栏。
+@@ -221,7 +233,7 @@ impl TerminalPanel {
+             std::mem::swap(&mut self.strip, &mut group.strip);
+         }
+         self.group_at = at;
+-        if self.editor_at(at).is_none() {
++        if self.editor_at(at).is_none() && !self.is_float(at) {
+             self.panel_at = at;
+         }
+     }
+@@ -296,8 +308,12 @@ impl TerminalPanel {
+             }
+         }
+         self.groups = kept;
++        if self.groups.len() == 1 && self.tabs.is_empty() && self.groups[0].floating.is_some() {
++            self.groups[0].floating = None;
++        }
+         if self.groups.len() == 1
+             && self.groups[0].editor.is_none()
++            && self.groups[0].floating.is_none()
+             && self.groups[0].dock == Dock::Primary
+         {
+             self.groups.clear();
+@@ -400,7 +416,7 @@ impl App {
+         if !self.terminal.group_shown(at) {
+             return false;
+         }
+-        if self.terminal.editor_at(at).is_some() {
++        if self.terminal.editor_at(at).is_some() || self.terminal.is_float(at) {
+             return true;
+         }
+         let card = self.terminal_dock_card(self.terminal.group_dock(at));
+@@ -427,6 +443,12 @@ impl App {
+ 
+     /// 当前终端的卡片：停靠栏使用面板的位置，编辑器终端使用所在窗格的位置。
+     pub(crate) fn terminal_group_card_in(&self, card: Rect) -> Rect {
++        if self.terminal.is_float(self.terminal.group_at) {
++            return self
++                .floating_rect()
++                .map(|r| r.inset(8., 8.))
++                .unwrap_or_default();
++        }
+         if let Some(document) = self.terminal.editor_document() {
+             return self.editor_terminal_card(document);
+         }
+@@ -442,6 +464,13 @@ impl App {
+ 
+     /// 鼠标所在的可见终端栏：面板标签栏也算，编辑器终端只包含内容区。
+     pub(crate) fn terminal_group_at(&self, x: f32, y: f32) -> Option<usize> {
++        if self.floating_terminal() && self.floating_rect().is_some_and(|r| r.contains(x, y)) {
++            return self
++                .terminal
++                .groups
++                .iter()
++                .position(|g| g.floating.is_some() && g.shown);
++        }
+         if self.overlay_covers(x, y) {
+             return None;
+         }
+diff --git a/crates/winc-app/src/app/terminal/helper.rs b/crates/winc-app/src/app/terminal/helper.rs
+index 1e18ee30708b20130e0e361268a56851211cc449..b978577c7958cd773e2f53534788201c4cca262e 100644
+--- a/crates/winc-app/src/app/terminal/helper.rs
++++ b/crates/winc-app/src/app/terminal/helper.rs
+@@ -26,7 +26,7 @@ impl App {
+ 
+     /// 一栏在 `card` 时竖向终端列表的区域。
+     fn terminal_tab_list_in(&self, card: Rect) -> Option<Rect> {
+-        if self.terminal_in_editor() {
++        if self.terminal_in_editor() || self.terminal.is_float(self.terminal.group_at) {
+             return None;
+         }
+         self.vertical_list_in(card)
+@@ -532,7 +532,7 @@ impl App {
+                 .iter()
+                 .any(|group| group.editor.is_some())
+                 || self.terminal.want_editor.iter().any(Option::is_some));
+-        if !shown && !editor_waiting {
++        if !shown && !editor_waiting && self.terminal.run_queue.is_empty() {
+             return;
+         }
+         // 临时换进了别的栏：标签要建在正在用的一栏里，换回来以后再排。
+@@ -745,13 +745,23 @@ impl App {
+         }
+         let mut replaced = Vec::new();
+         if t.error.is_none() {
+-            let group = t.last_dock_group(Dock::Primary).unwrap_or(0);
+-            let (size, slack) = geometry
+-                .get(group)
+-                .copied()
+-                .flatten()
+-                .unwrap_or((size, slack));
+             for mut start in std::mem::take(&mut t.run_queue) {
++                let group = start
++                    .entry
++                    .plugin
++                    .as_ref()
++                    .and_then(|cmd| {
++                        t.groups
++                            .iter()
++                            .position(|g| g.floating.as_ref() == Some(&cmd.id))
++                    })
++                    .or_else(|| t.last_dock_group(Dock::Primary))
++                    .unwrap_or(0);
++                let (size, slack) = geometry
++                    .get(group)
++                    .copied()
++                    .flatten()
++                    .unwrap_or((size, slack));
+                 // 本地配置里的显式设置优先，远端配置只影响远端的命令。
+                 let vars = &start.entry.config.env;
+                 if !vars.iter().any(|(key, _)| key == "SSH_AUTH_SOCK")
+@@ -1069,12 +1079,17 @@ impl App {
+                     }
+                 };
+                 // 只是这个终端起不来（shell 不存在等）：说一声，其他标签和新开的终端不受影响。
++                let failed_float =
++                    t.is_float(t.group_at) && t.tabs.len() == 1 && t.group_shown(t.group_at);
+                 if let Some((index, gone)) = t.remove_terminal(id) {
+                     self.forget_terminal_tab(id);
+                     let t = &mut self.terminal;
+                     if gone && (t.active > index || t.active >= t.tabs.len()) {
+                         t.active = t.active.saturating_sub(1);
+                     }
++                    if failed_float {
++                        self.hide_floating();
++                    }
+                     self.tidy_terminal_groups();
+                     if self.terminal.tab_count() == 0 {
+                         self.set_focus(Focus::Editor);
+diff --git a/crates/winc-app/src/app/terminal/run.rs b/crates/winc-app/src/app/terminal/run.rs
+index a765cd23d9b6e5fc5eabc392f21c1f2778d5ea78..6ee3bd2cba7647db6ded652f0ad21f4e47a8d26d 100644
+--- a/crates/winc-app/src/app/terminal/run.rs
++++ b/crates/winc-app/src/app/terminal/run.rs
+@@ -26,7 +26,7 @@ use crate::app::debug::DebugEntry;
+ use crate::app::input::context_menu::menu_below;
+ use crate::app::input::context_menu::{MenuButton, MenuTarget};
+ use crate::app::lifecycle::alert::AlertButton;
+-use crate::app::{App, UserEvent};
++use crate::app::{App, Focus, UserEvent};
+ 
+ mod plugin;
+ 
+@@ -982,14 +982,51 @@ impl App {
+         };
+         let banner = banner(shown, kind.unwrap_or(launch_kind(&launch, cfg!(windows))));
+         let label = self.run.label(&entry);
+-        self.terminal.run_queue.push(RunStart {
+-            entry,
+-            launch,
+-            env,
+-            banner,
+-            label,
+-            replaces: old.map(|(_, id, _)| id),
++        let floating = entry.plugin.as_ref().and_then(|cmd| {
++            self.plugin_runtime
++                .floating
++                .as_ref()
++                .filter(|v| v.terminal && v.id == cmd.id)
++                .map(|v| v.id.clone())
+         });
++        let native = floating
++            .as_deref()
++            .is_some_and(|id| self.native_float_shell(id));
++        if !native {
++            self.terminal.run_queue.push(RunStart {
++                entry,
++                launch,
++                env,
++                banner,
++                label,
++                replaces: old.map(|(_, id, _)| id),
++            });
++        }
++        if let Some(id) = floating {
++            let t = &mut self.terminal;
++            let at = t
++                .groups
++                .iter()
++                .position(|g| g.floating.as_ref() == Some(&id))
++                .unwrap_or_else(|| {
++                    let at = t.group_count();
++                    t.insert_group(at, super::Dock::Primary);
++                    t.groups[at].floating = Some(id);
++                    at
++                });
++            t.groups[at].shown = true;
++            t.swap_group(at);
++            self.set_focus(Focus::Terminal);
++            if native {
++                // Use the same environment, shell integration and PTY as the + button.
++                return self.new_terminal_tab();
++            }
++            self.start_terminal();
++            self.terminal_activated();
++            self.relayout();
++            self.request_redraw();
++            return;
++        }
+         self.reveal_run_panel();
+     }
+ 
+@@ -1186,6 +1223,27 @@ impl App {
+     /// 编号是 `id` 的运行配置标签的程序退出了：不在眼前时用标签上的小点提醒，失败时再提示一声。
+     pub(super) fn run_tab_exited(&mut self, id: u16, code: i32) {
+         self.debug_build_exited(id, code);
++        if let Some(at) = self.terminal.group_of(id)
++            && self.terminal.is_float(at)
++        {
++            if code == 0 {
++                let last = self.terminal.group_tabs(at).len() == 1
++                    && self.terminal.group_tabs(at)[0].pane_count() == 1;
++                if last && self.terminal.groups[at].shown {
++                    self.hide_floating();
++                }
++                self.with_terminal_group(at, |app| {
++                    app.close_terminal_now(id);
++                });
++                self.tidy_terminal_groups();
++            } else {
++                self.notify(
++                    NoticeKind::Warning,
++                    format!("Terminal exited with code {code}"),
++                );
++            }
++            return;
++        }
+         let ran = (code == 0)
+             .then(|| self.terminal.by_id(id).filter(|tab| !tab.stopped))
+             .flatten()
+@@ -1243,9 +1301,20 @@ impl App {
+     }
+ }
+ 
+-#[cfg(test)]
+ impl super::TerminalPanel {
++    pub(in crate::app) fn floating_queued(&self, id: &str) -> bool {
++        self.want_groups.iter().any(|&at| {
++            self.groups
++                .get(at)
++                .is_some_and(|g| g.floating.as_deref() == Some(id))
++        }) || self
++            .run_queue
++            .iter()
++            .any(|start| start.entry.plugin.as_ref().is_some_and(|cmd| cmd.id == id))
++    }
++
+     /// 测试用：返回等待启动的运行配置列表。
++    #[cfg(test)]
+     pub(crate) fn queued_run_configs(&self) -> Vec<&winc_config::RunConfig> {
+         self.run_queue
+             .iter()
+diff --git a/crates/winc-app/src/app/terminal/run/plugin.rs b/crates/winc-app/src/app/terminal/run/plugin.rs
+index 967c494bdd1ad130a15e3e803d79de60f8090c42..0072c691aefa021a1c9077034fd30d0506462dc4 100644
+--- a/crates/winc-app/src/app/terminal/run/plugin.rs
++++ b/crates/winc-app/src/app/terminal/run/plugin.rs
+@@ -28,6 +28,11 @@ use super::*;
+ 
+ impl App {
+     pub(in crate::app) fn run_plugin_command(&mut self, index: usize) -> bool {
++        if let Some(id) = self.plugin_command(index).map(|c| c.id.clone())
++            && self.route_floating_target(&id)
++        {
++            return true;
++        }
+         self.run_plugin_command_at(index, PluginTarget::Active)
+     }
+ 
+diff --git a/crates/winc-app/src/view.rs b/crates/winc-app/src/view.rs
+index e3a4326ad645e833b1029fc05be00cdb8ac5bc6a..c7406d315f7d204469e5e613db20ece1cdfc0b6c 100644
+--- a/crates/winc-app/src/view.rs
++++ b/crates/winc-app/src/view.rs
+@@ -331,9 +331,15 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
+     }
+     workspace::search_dialog::draw(app, frame);
+     if let Some(rect) = app.floating_rect() {
+-        let background = app.palette.popup_bg;
++        let background = if app.floating_terminal() {
++            app.terminal_palette().editor_bg
++        } else {
++            app.palette.popup_bg
++        };
+         draw_plugin_card(frame, &app.palette, rect, background, app.floating_alpha());
+-        if let Some(doc) = app.shown_panel_page() {
++        if app.floating_terminal() {
++            terminal::draw_float(app, frame);
++        } else if let Some(doc) = app.shown_panel_page() {
+             plugin_page::draw_panel(app, frame, doc, app.panel_page_area());
+         }
+     }
+diff --git a/crates/winc-app/src/view/terminal.rs b/crates/winc-app/src/view/terminal.rs
+index 1ece7a6b453045f182dffff9de7af3ebe4dfd235..0b4429ec6ef71e705570cc021cf6bdb39e1eb6a7 100644
+--- a/crates/winc-app/src/view/terminal.rs
++++ b/crates/winc-app/src/view/terminal.rs
+@@ -261,6 +261,92 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>) {
+ }
+ 
+ /// 在当前编辑器窗格绘制其终端，共用网格、拆分和查找；终端面板的标签栏不绘制。
++pub(super) fn draw_float(app: &mut App, frame: &mut Frame<'_>) {
++    if let Some(at) = app
++        .terminal
++        .groups
++        .iter()
++        .position(|g| g.floating.is_some() && g.shown)
++    {
++        let previous = std::mem::take(&mut app.hits.terminal);
++        app.hits
++            .terminal_groups
++            .resize_with(app.terminal.group_count(), Vec::new);
++        app.with_terminal_group(at, |app| {
++            with_terminal_palette(app, |app| {
++                draw_float_tabs(app, frame);
++                draw_panes(app, frame);
++            });
++            app.hits.terminal_groups[at].clone_from(&app.hits.terminal);
++        });
++        if at != app.terminal.group_at {
++            app.hits.terminal = previous;
++        }
++    }
++}
++
++fn draw_float_tabs(app: &mut App, frame: &mut Frame<'_>) {
++    let p = &app.palette;
++    let card = app.terminal_whole_card();
++    let clip = Rect::new(card.x, card.y, card.w, header_height(card).min(card.h));
++    let y = clip.y + (clip.h - TAB_H) * 0.5;
++    let room = (clip.w - BUTTON - TAB_GAP).max(0.);
++    let count = app.terminal.tabs.len();
++    let visible = count.min((room / 82.).floor().max(1.) as usize);
++    let first = app
++        .terminal
++        .active
++        .saturating_sub(visible / 2)
++        .min(count - visible);
++    let width = (room / visible.max(1) as f32).min(144.);
++    let mut hits = Vec::new();
++    let mut hit = |rect: Rect, item| hits.push((rect.intersect(clip), item));
++    for i in first..first + visible {
++        let rect = Rect::new(
++            clip.x + (i - first) as f32 * width,
++            y,
++            (width - TAB_GAP).max(0.),
++            TAB_H,
++        );
++        let active = i == app.terminal.active;
++        let hovered = matches!(app.pointer.hover, Hover::TerminalHeader(HeaderHit::Tab(j)|HeaderHit::Close(j)) if j==i);
++        let label = format!("Tab {}", i + 1);
++        draw_tab(
++            app,
++            frame,
++            rect,
++            clip,
++            (&label, TAB_PAD_X),
++            (active, hovered),
++            if active { p.text } else { p.text_muted },
++        );
++        if rect.w >= 56. && (active || hovered) {
++            let close = workspace::top_bar::tab_close(rect);
++            workspace::top_bar::draw_tab_close(
++                frame,
++                p,
++                close,
++                app.pointer.hover == Hover::TerminalHeader(HeaderHit::Close(i)),
++                clip,
++            );
++            hit(close, HeaderHit::Close(i));
++        }
++        hit(rect, HeaderHit::Tab(i));
++    }
++    let plus = Rect::new(
++        clip.x + visible as f32 * width,
++        clip.y + (clip.h - BUTTON) / 2.,
++        BUTTON,
++        BUTTON,
++    );
++    if app.pointer.hover == Hover::TerminalHeader(HeaderHit::New) {
++        frame.rect_clipped(plus, RADIUS_TAB, p.hover, clip);
++    }
++    icons::plus(frame, center(plus), 9., p.text_muted, clip);
++    hit(plus, HeaderHit::New);
++    app.hits.terminal = hits;
++}
++
+ pub(in crate::view) fn draw_editor_terminal(app: &mut App, frame: &mut Frame<'_>) {
+     let Some(id) = app
+         .editor

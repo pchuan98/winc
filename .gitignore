@@ -1,0 +1,18 @@
+# Build workspaces, release packages and local profile
+/.build/
+/dist/
+/.winc-conf/
+/target/
+
+# Python and local tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+/.idea/
+/.vscode/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

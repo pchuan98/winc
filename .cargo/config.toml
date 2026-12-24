@@ -1,0 +1,12 @@
+# Keep this workspace's intermediates out of the user-wide build directory.
+[build]
+target-dir = "winc/target"
+build-dir = "winc/target"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.test]
+debug = 0
+incremental = false

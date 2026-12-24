@@ -1,0 +1,144 @@
+diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
+index 27dbfebf613cab2fcf9bdffbea025247450384aa..4b14626c175c9b9ddb6fb50050e251442bc56b0b 100644
+--- a/crates/winc-app/src/app/settings/adopt.rs
++++ b/crates/winc-app/src/app/settings/adopt.rs
+@@ -92,3 +92,4 @@ impl App {
++            || old.floating_windows != new.floating_windows
+             || old.plugins_active != new.plugins_active
+             || old.plugins_settings != new.plugins_settings
+             || old.plugins_dev != new.plugins_dev
+diff --git a/crates/winc-config/plugin.schema.json b/crates/winc-config/plugin.schema.json
+index 1f62ad000dd1de0b8ebafea9dcc6b43d4f7c06d8..9f1f1ff4a9818f118ecf69390db4917b077d1648 100644
+--- a/crates/winc-config/plugin.schema.json
++++ b/crates/winc-config/plugin.schema.json
+@@ -1150,6 +1150,22 @@
+         { "required": ["steps"], "properties": { "command": false, "snippet": false } }
+       ],
+       "properties": {
++        "priority": {"type":"boolean", "description":"Intercept this shortcut in terminal applications too."},
++        "floating": {
++          "type":"object",
++          "properties":{
++            "width":{"type":["number","string"]},
++            "height":{"type":["number","string"]},
++            "nativeShell":{"type":"boolean"},
++            "maxWidth":{"type":"number","exclusiveMinimum":0},
++            "maxHeight":{"type":"number","exclusiveMinimum":0},
++            "anchor":{"enum":["topLeft","top","topRight","left","center","right","bottomLeft","bottom","bottomRight"]},
++            "x":{"type":"number"}, "y":{"type":"number"},
++            "opacity":{"type":"number","minimum":0,"maximum":100},
++            "hide":{"type":["string","null"]}
++          },
++          "additionalProperties":false
++        },
+         "command": {
+           "description": "Command to run: a plugin command id, a Winc command, snippet:<plugin>.<name>, dialog:<plugin>.<dialog>, page:<plugin>.<page> or main:<plugin>.<action>. Pages and actions must belong to this plugin.",
+           "type": "string",
+diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
+index 8aeab516078ed51981595f78ffa768a4bf942b68..e978b35f599bb69ec7578944f70b4a76551f6ec0 100644
+--- a/crates/winc-config/src/config.rs
++++ b/crates/winc-config/src/config.rs
+@@ -471,6 +471,10 @@ pub struct Config {
+     pub keymap: Option<String>,
+     /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
+     pub shortcuts: BTreeMap<String, Vec<String>>,
++    /// Ordered global command IDs, including plugin targets.
++    pub priority_keys: Option<Vec<String>>,
++    /// Per-target floating window settings.
++    pub floating_windows: Option<Json>,
+     /// 是否启用 Git 模块（文件状态、分支、变更视图），默认为否。
+     pub git_enabled: Option<bool>,
+     /// 发布、推送或同步分支前是否先确认目标远程仓库，默认为是。
+diff --git a/crates/winc-config/src/config/fields.rs b/crates/winc-config/src/config/fields.rs
+index 3f81ffb7288d7e3398fdcf1938eeb6e54bc9f82d..1005968aa96867c0fea2fef7d700caeadd0d983f 100644
+--- a/crates/winc-config/src/config/fields.rs
++++ b/crates/winc-config/src/config/fields.rs
+@@ -1151,6 +1151,46 @@ fn remote_folder_key(key: &str) -> Option<String> {
+ 
+ /// `keyboard` 一节：键位方案和改过的快捷键；命令名和按键写法由应用检查。
+ const KEYBOARD: &[Field] = &[
++    Field {
++        key: "priority",
++        hint: Hint::Array,
++        read: |config, value, name, problems| {
++            let Some(items) = value.as_array() else {
++                problems.push(t!("config-not-array", name = name));
++                return;
++            };
++            config.priority_keys = Some(
++                items
++                    .iter()
++                    .filter_map(Json::as_str)
++                    .map(str::to_owned)
++                    .collect(),
++            );
++        },
++        write: |config| {
++            Some(Json::Array(
++                config
++                    .priority_keys
++                    .as_ref()?
++                    .iter()
++                    .cloned()
++                    .map(Json::String)
++                    .collect(),
++            ))
++        },
++    },
++    Field {
++        key: "floating",
++        hint: Hint::Object,
++        read: |config, value, name, problems| {
++            if value.as_object().is_some() {
++                config.floating_windows = Some(value.clone());
++            } else {
++                problems.push(t!("config-shortcuts-invalid", name = name));
++            }
++        },
++        write: |config| config.floating_windows.clone(),
++    },
+     Field {
+         key: "keymap",
+         hint: Hint::String,
+diff --git a/crates/winc-config/src/plugin/keys.rs b/crates/winc-config/src/plugin/keys.rs
+index d06f22e64586cd8247592e54cbc9e09a6ee59ae0..e3948389028f782dec26b68c148c1f6b3e34772c 100644
+--- a/crates/winc-config/src/plugin/keys.rs
++++ b/crates/winc-config/src/plugin/keys.rs
+@@ -131,6 +131,8 @@ pub const SNIPPET_ANY_LANGUAGE: &[&str] = &["*"];
+ 
+ /// 快捷键条目的键。
+ pub const KEYBINDING_FIELDS: &[&str] = &[
++    "priority",
++    "floating",
+     "command",
+     "snippet",
+     "steps",
+diff --git a/crates/winc-config/src/plugin/snippets.rs b/crates/winc-config/src/plugin/snippets.rs
+index cf0cc2f8f777d37237217e5c20ae9a9c71352292..659b9861759e9c086063e6c768b66a18e93b2462 100644
+--- a/crates/winc-config/src/plugin/snippets.rs
++++ b/crates/winc-config/src/plugin/snippets.rs
+@@ -36,6 +36,10 @@ impl SnippetFile {
+ /// 插件声明的快捷键。
+ #[derive(Debug, Clone)]
+ pub struct Keybinding {
++    /// Intercept a single modified stroke before terminal dispatch.
++    pub priority: bool,
++    /// Geometry and hide key for plugin panel pages or terminal commands.
++    pub floating: Option<Json>,
+     /// 按键或组合键。
+     pub key: String,
+     /// 适用语言，未指定时适用于所有语言。
+@@ -197,7 +201,13 @@ impl Keybinding {
+         let when = When::parse(item, notes)?;
+         when.check_settings(scope.settings)
+             .map_err(|issue| issue.at("when"))?;
++        let floating = item.get("floating").cloned();
++        if floating.as_ref().is_some_and(|v| v.as_object().is_none()) {
++            return Err(Issue::from(Reason::Type(Expected::Object)).at("floating"));
++        }
+         Ok(Self {
++            priority: super::optional_bool(item, "priority")?.unwrap_or(false),
++            floating,
+             key,
+             languages,
+             target,

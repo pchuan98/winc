@@ -1,0 +1,38 @@
+diff --git a/crates/winc-app/src/app/plugins/interface/root.rs b/crates/winc-app/src/app/plugins/interface/root.rs
+index a494879003c081dc8e48333c559d8812db0a51cc..2cfa057fcb8f44b66a41c7e5e51d15819e894e0b 100644
+--- a/crates/winc-app/src/app/plugins/interface/root.rs
++++ b/crates/winc-app/src/app/plugins/interface/root.rs
+@@ -107,6 +107,33 @@ fn scan(
+         let mut frontier = vec![root.to_path_buf()];
+         for (index, segment) in segments.iter().enumerate() {
+             let last = index + 1 == segments.len();
++            // Globstar includes zero levels. Never follow links while recursing.
++            if *segment == "**" && !last {
++                let mut at = 0;
++                while at < frontier.len() && at < MAX_LISTED_DIRECTORIES {
++                    if let Some(listing) = listings.get(&frontier[at]) {
++                        for (name, path, kind) in listing {
++                            if matches!(kind, Kind::Dir)
++                                && !matches!(
++                                    name.to_ascii_lowercase().as_str(),
++                                    ".git"
++                                        | ".vs"
++                                        | "bin"
++                                        | "obj"
++                                        | "node_modules"
++                                        | "target"
++                                        | ".winc-conf"
++                                )
++                                && frontier.len() < MAX_LISTED_DIRECTORIES
++                            {
++                                frontier.push(path.clone());
++                            }
++                        }
++                    }
++                    at += 1;
++                }
++                continue;
++            }
+             let mut next = Vec::new();
+             for dir in &frontier {
+                 let Some(listing) = listings.get(dir) else {

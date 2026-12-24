@@ -1,0 +1,909 @@
+diff --git a/crates/winc-app/src/app.rs b/crates/winc-app/src/app.rs
+index 75519ca0086328d35aa096be920c1b10e9a91061..5b54acc5378c874ac6f604966b1dd30566f06a13 100644
+--- a/crates/winc-app/src/app.rs
++++ b/crates/winc-app/src/app.rs
+@@ -703,6 +703,7 @@ impl Focus {
+ /// 正在进行的鼠标拖动。
+ #[derive(Debug, Clone, Copy, PartialEq)]
+ enum Drag {
++    Opacity(winc_layout::Setting),
+     None,
+     /// 拖选三栏合并只读一侧的文字。
+     MergeSelectSide {
+diff --git a/crates/winc-app/src/app/input/mouse.rs b/crates/winc-app/src/app/input/mouse.rs
+index e71033cfd22ef02ef9cdafe4a3a9b25aff6d2372..e255bdef10ede9cf79db16efdbeeaf35e4ff2105 100644
+--- a/crates/winc-app/src/app/input/mouse.rs
++++ b/crates/winc-app/src/app/input/mouse.rs
+@@ -454,6 +454,11 @@ impl App {
+ 
+     /// 同时结束指针和页面上的滑钮拖动。
+     pub(in crate::app) fn end_pointer_drag(&mut self) {
++        if matches!(self.pointer.drag, Drag::Opacity(_)) {
++            self.pointer.drag = Drag::None;
++            self.save_config();
++            return;
++        }
+         if let Drag::PageSlider { doc, .. } = self.pointer.drag
+             && let Some(page) = self.plugin_page_mut(doc)
+         {
+diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
+index a07ec2aae03a18744910728613c41b593ebfb7cf..82b3cf271b07560df3301be2c31eecdb225a58e4 100644
+--- a/crates/winc-app/src/app/input/mouse/drag.rs
++++ b/crates/winc-app/src/app/input/mouse/drag.rs
+@@ -150,6 +150,10 @@ impl App {
+                     self.drag_settings_scrollbar(bar, y, grab);
+                     Some(Hover::Scrollbar(bar))
+                 }
++                Drag::Opacity(setting) => {
++                    self.drag_opacity(setting, x);
++                    Some(Hover::None)
++                }
+                 Drag::SettingsCard { grab } => {
+                     self.drag_settings_card(x, y, grab);
+                     Some(Hover::None)
+@@ -675,7 +679,7 @@ impl App {
+                 self.request_redraw();
+             }
+             // 设置卡片在上面设置浮层打开时的分支中拖动；浮层已关闭时不再处理。
+-            Drag::None | Drag::SettingsCard { .. } => {}
++            Drag::None | Drag::Opacity(_) | Drag::SettingsCard { .. } => {}
+         }
+     }
+ 
+diff --git a/crates/winc-app/src/app/input/mouse/regions.rs b/crates/winc-app/src/app/input/mouse/regions.rs
+index 9ec120516964279425a9f6e3b7951e62189dc025..6f157d230f9982559fafebef48005ba5063bdc59 100644
+--- a/crates/winc-app/src/app/input/mouse/regions.rs
++++ b/crates/winc-app/src/app/input/mouse/regions.rs
+@@ -252,6 +252,11 @@ impl App {
+                 self.settings.selected = setting;
+                 self.browse_plugin_setting(setting);
+             }
++            Some(SettingsPart::Opacity(setting)) => {
++                self.settings.selected = setting;
++                self.pointer.drag = Drag::Opacity(setting);
++                self.drag_opacity(setting, x);
++            }
+             Some(SettingsPart::Decrease(setting)) => {
+                 self.settings.selected = setting;
+                 self.settings_adjust(setting, false);
+diff --git a/crates/winc-app/src/app/lifecycle/title_bar.rs b/crates/winc-app/src/app/lifecycle/title_bar.rs
+index 1e352a3d1b55e29e1e6f2bbadb293d478534fe80..0c749856f2f515c9fe1e16074fc8cf85f0aec0d7 100644
+--- a/crates/winc-app/src/app/lifecycle/title_bar.rs
++++ b/crates/winc-app/src/app/lifecycle/title_bar.rs
+@@ -90,6 +90,9 @@ impl App {
+                 input.set_custom_chrome(self.window.controls);
+             }
+             window.set_decorations(!self.window.controls);
++            if let Some(renderer) = self.frame.renderer.as_mut() {
++                renderer.window_changed();
++            }
+             #[cfg(windows)]
+             crate::windows::keep_shadow(window, self.window.controls);
+         }
+diff --git a/crates/winc-app/src/app/lifecycle/wallpaper.rs b/crates/winc-app/src/app/lifecycle/wallpaper.rs
+index 4d030f6579b47205585486aba13c9ed511dccc67..82742ff594fcfbcbf9fd22c5f031a1d527d99493 100644
+--- a/crates/winc-app/src/app/lifecycle/wallpaper.rs
++++ b/crates/winc-app/src/app/lifecycle/wallpaper.rs
+@@ -47,6 +47,7 @@ type Window = ((f32, f32), f32);
+ pub(crate) struct Layer {
+     source: Source,
+     wallpaper: Arc<Wallpaper>,
++    rgba: Vec<u8>,
+     /// 原图解码后的大小（像素）：据此判断窗口变大后能否生成更清晰的图层。
+     full: (u32, u32),
+ }
+@@ -59,7 +60,7 @@ impl std::fmt::Debug for Layer {
+ }
+ 
+ /// 后台生成的结果：图层和原图解码后的大小，或失败的原因。
+-type Made = Result<(Wallpaper, (u32, u32)), String>;
++type Made = Result<(Wallpaper, (u32, u32), Vec<u8>), String>;
+ 
+ /// 背景图的状态。
+ pub(crate) struct WallpaperState {
+@@ -148,6 +149,127 @@ fn fit_of(fit: BackgroundFit) -> WallpaperFit {
+ }
+ 
+ impl App {
++    pub(crate) fn window_alpha(&self) -> f32 {
++        if cfg!(windows) && self.window.controls && !self.is_settings_window() {
++            // Zero alpha makes layered Windows pixels click-through.
++            (self
++                .config
++                .ui_window_opacity
++                .unwrap_or(Config::WINDOW_OPACITY)
++                / 100.)
++                .clamp(1. / 255., 1.)
++        } else {
++            1.
++        }
++    }
++
++    // The transparent renderer skips its built-in wallpaper. Composite the same
++    // image before foreground controls, preserving the requested total alpha.
++    pub(crate) fn paint_window_base(&self, frame: &mut cpui_render::Frame<'_>, alpha: f32) {
++        use cpui_render::{Color, Rect};
++        let window = self.layout.window;
++        let layer = self.appearance.wallpaper.shown.as_deref();
++        let image_alpha = layer.map_or(0., |l| alpha * f32::from(l.source.opacity) / 100.);
++        let base_alpha = ((alpha - image_alpha) / (1. - image_alpha)).max(1. / 255.);
++        // Partition the background so overlapping layout rectangles do not
++        // accumulate alpha. Later surfaces have precedence.
++        fn paint(
++            frame: &mut cpui_render::Frame<'_>,
++            area: Rect,
++            parts: &[(Rect, Color)],
++            fallback: Color,
++        ) {
++            if area.w <= 0. || area.h <= 0. {
++                return;
++            }
++            let Some((&(bounds, color), rest)) = parts.split_last() else {
++                frame.rect(area, fallback);
++                return;
++            };
++            let r = area.intersect(bounds);
++            if r.w <= 0. || r.h <= 0. {
++                return paint(frame, area, rest, fallback);
++            }
++            frame.rect(r, color.alpha(fallback.a));
++            for strip in [
++                Rect::new(area.x, area.y, area.w, r.y - area.y),
++                Rect::new(area.x, r.bottom(), area.w, area.bottom() - r.bottom()),
++                Rect::new(area.x, r.y, r.x - area.x, r.h),
++                Rect::new(r.right(), r.y, area.right() - r.right(), r.h),
++            ] {
++                paint(frame, strip, rest, fallback);
++            }
++        }
++        let [sidebar, top, editor] = crate::view::base(self);
++        let p = &self.palette;
++        let l = &self.layout;
++        let parts = [
++            sidebar,
++            top,
++            editor,
++            (l.terminal, p.editor_bg),
++            (l.other_terminal, p.editor_bg),
++            (l.plugin_panel, p.editor_bg),
++            (l.git_panel, p.editor_bg),
++            (l.status, p.frame_bg),
++        ];
++        let Some(layer) = layer else {
++            paint(frame, window, &parts, p.frame_bg.alpha(alpha));
++            return;
++        };
++        let (w, h) = layer.wallpaper.size();
++        let (iw, ih) = (w as f32, h as f32);
++        let fit = layer.source.fit;
++        if fit == BackgroundFit::Tile {
++            paint(frame, window, &parts, p.frame_bg.alpha(base_alpha));
++            frame.with_opacity(image_alpha, |frame| {
++                let mut y = 0.;
++                while y < window.h {
++                    let mut x = 0.;
++                    while x < window.w {
++                        frame.pixels_scaled(Rect::new(x, y, iw, ih), w, h, &layer.rgba, window);
++                        x += iw;
++                    }
++                    y += ih;
++                }
++            });
++            return;
++        }
++        let sx = window.w / iw;
++        let sy = window.h / ih;
++        let scale = if fit == BackgroundFit::Fill {
++            sx.max(sy)
++        } else {
++            sx.min(sy)
++        };
++        let rect = if fit == BackgroundFit::Stretch {
++            window
++        } else {
++            Rect::new(
++                (window.w - iw * scale) / 2.,
++                (window.h - ih * scale) / 2.,
++                iw * scale,
++                ih * scale,
++            )
++        };
++        let r = rect.intersect(window);
++        paint(frame, r, &parts, p.frame_bg.alpha(base_alpha));
++        if fit == BackgroundFit::Fit {
++            // The letterbox bands receive no image, so retain full background alpha.
++            for band in [
++                Rect::new(0., 0., window.w, r.y),
++                Rect::new(0., r.bottom(), window.w, window.h - r.bottom()),
++                Rect::new(0., r.y, r.x, r.h),
++                Rect::new(r.right(), r.y, window.w - r.right(), r.h),
++            ] {
++                paint(frame, band, &parts, p.frame_bg.alpha(alpha));
++            }
++        }
++        frame.with_opacity(image_alpha, |frame| {
++            frame.pixels_scaled(rect, w, h, &layer.rgba, window)
++        });
++    }
++
+     /// 当前是否正在显示窗口背景图。
+     pub(crate) fn has_wallpaper(&self) -> bool {
+         self.appearance.wallpaper.shown.is_some()
+@@ -256,10 +378,11 @@ impl App {
+                 continue;
+             }
+             match made {
+-                Ok((wallpaper, full)) => {
++                Ok((wallpaper, full, rgba)) => {
+                     let layer = Rc::new(Layer {
+                         source,
+                         wallpaper: Arc::new(wallpaper),
++                        rgba,
+                         full,
+                     });
+                     *self.link.shared.wallpaper.borrow_mut() = Rc::downgrade(&layer);
+@@ -306,6 +429,20 @@ impl App {
+     }
+ }
+ 
++// Match Wallpaper's black matte for transparent source pixels.
++fn flatten(mut rgba: Vec<u8>) -> Vec<u8> {
++    for pixel in rgba.chunks_exact_mut(4) {
++        let alpha = u16::from(pixel[3]);
++        if alpha != 255 {
++            for channel in &mut pixel[..3] {
++                *channel = (u16::from(*channel) * alpha / 255) as u8;
++            }
++            pixel[3] = 255;
++        }
++    }
++    rgba
++}
++
+ /// 生成 `source` 的图层，供窗口 `window` 使用；在后台线程上调用。
+ ///
+ /// 缓存 `cache` 中有同一张图片、大小合用的图层时直接读取，否则解码原图并写入缓存。
+@@ -323,7 +460,7 @@ fn make(source: &Source, window: Window, cache: Option<&Path>) -> Made {
+     if let Some(layer) = cached.filter(|layer| usable(source, layer.size, layer.full, window)) {
+         let wallpaper = Wallpaper::new(layer.size.0, layer.size.1, &layer.rgba, opacity, fit)
+             .ok_or_else(empty)?;
+-        return Ok((wallpaper, layer.full));
++        return Ok((wallpaper, layer.full, flatten(layer.rgba)));
+     }
+     let bytes = std::fs::read(&source.path).map_err(|e| e.to_string())?;
+     let image = winc_preview::image::decode_bytes(&bytes)?;
+@@ -337,7 +474,9 @@ fn make(source: &Source, window: Window, cache: Option<&Path>) -> Made {
+     };
+     let wallpaper = Wallpaper::new(size.0, size.1, &rgba, opacity, fit).ok_or_else(empty)?;
+     if let Some(file) = cache {
+-        cache::write(file, &stamp, &cache::Cached { size, full, rgba });
++        let cached = cache::Cached { size, full, rgba };
++        cache::write(file, &stamp, &cached);
++        return Ok((wallpaper, full, flatten(cached.rgba)));
+     }
+-    Ok((wallpaper, full))
++    Ok((wallpaper, full, flatten(rgba)))
+ }
+diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
+index 6938d0d72e842abf8ddc7d48843b05ed40979eda..49d36badfc4e917da3f6edac7501dd33656c1f44 100644
+--- a/crates/winc-app/src/app/lifecycle/window.rs
++++ b/crates/winc-app/src/app/lifecycle/window.rs
+@@ -545,6 +545,7 @@ impl App {
+             .minimap
+             .get_mut()
+             .sync_fonts(renderer.font_system().revision());
++        renderer.set_transparent(self.window_alpha() < 1.);
+         self.sync_wallpaper(renderer);
+         let (window, scale) = (self.layout.window, renderer.scale());
+         if self.settings_reuses_base(window, scale) {
+diff --git a/crates/winc-app/src/app/settings/stepper.rs b/crates/winc-app/src/app/settings/stepper.rs
+index 18439ad32728c8c9d6d396a6d8af212a01e9063a..fa06f29223cd00208681fbbb3906f36bd980a456 100644
+--- a/crates/winc-app/src/app/settings/stepper.rs
++++ b/crates/winc-app/src/app/settings/stepper.rs
+@@ -62,6 +62,42 @@ fn line_height_text(ratio: f32) -> String {
+ }
+ 
+ impl App {
++    pub(crate) fn opacity_value(&self, setting: Setting) -> f32 {
++        match setting {
++            Setting::WindowOpacity => self
++                .config
++                .ui_window_opacity
++                .unwrap_or(Config::WINDOW_OPACITY),
++            _ => self
++                .config
++                .ui_floating_opacity
++                .unwrap_or(Config::FLOATING_OPACITY),
++        }
++    }
++
++    pub(in crate::app) fn set_opacity(&mut self, setting: Setting, value: f32) {
++        let value = value.round().clamp(0., 100.);
++        if self.opacity_value(setting) == value {
++            return;
++        }
++        match setting {
++            Setting::WindowOpacity => self.config.ui_window_opacity = Some(value),
++            Setting::FloatingOpacity => self.config.ui_floating_opacity = Some(value),
++            _ => return,
++        }
++        if !matches!(self.pointer.drag, crate::app::Drag::Opacity(_)) {
++            self.save_config();
++        }
++        self.request_redraw();
++    }
++
++    pub(in crate::app) fn drag_opacity(&mut self, setting: Setting, x: f32) {
++        if let Some(row) = self.settings_layout().row(setting) {
++            let track = Setting::opacity_track(row.control);
++            self.set_opacity(setting, (x - track.x) * 100. / track.w);
++        }
++    }
++
+     /// 返回数值设置当前的显示值，以及是否已到范围的下限、上限（到限的一侧按钮变淡）。
+     pub(crate) fn setting_value(&self, setting: Setting) -> (String, bool, bool) {
+         let (value, range) = match setting {
+@@ -85,6 +121,10 @@ impl App {
+                 f32::from(editor_font_weight(&self.config)),
+                 Config::FONT_WEIGHT_RANGE,
+             ),
++            Setting::WindowOpacity | Setting::FloatingOpacity => (
++                self.opacity_value(setting),
++                Config::BACKGROUND_OPACITY_RANGE,
++            ),
+             Setting::BackgroundOpacity => (
+                 (self.config.ui_background_opacity).unwrap_or(Config::BACKGROUND_OPACITY),
+                 Config::BACKGROUND_OPACITY_RANGE,
+@@ -179,6 +219,13 @@ impl App {
+                 self.config.terminal_font_weight = Some(next);
+                 self.apply_fonts().ok();
+             }
++            Setting::WindowOpacity | Setting::FloatingOpacity => {
++                self.set_opacity(
++                    setting,
++                    self.opacity_value(setting) + if up { OPACITY_STEP } else { -OPACITY_STEP },
++                );
++                return;
++            }
+             Setting::BackgroundOpacity => {
+                 let range = Config::BACKGROUND_OPACITY_RANGE;
+                 let current =
+diff --git a/crates/winc-app/src/app/snapshot/mod.rs b/crates/winc-app/src/app/snapshot/mod.rs
+index 359bf1ece6fae0bdae230b9bd58f6947c677c46e..fcd2b6608f2502c7e804cd54062d768483e67773 100644
+--- a/crates/winc-app/src/app/snapshot/mod.rs
++++ b/crates/winc-app/src/app/snapshot/mod.rs
+@@ -516,6 +516,7 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
+         SettingsPart::FontMenu(s) | SettingsPart::Browse(s) => {
+             winc_layout::font_menu_button(layout.row(s).unwrap().control)
+         }
++        SettingsPart::Opacity(s) => Setting::opacity_track(layout.row(s).unwrap().control),
+         SettingsPart::Decrease(s) => StepperParts::new(layout.row(s).unwrap().control).minus,
+         SettingsPart::Increase(s) => StepperParts::new(layout.row(s).unwrap().control).plus,
+         SettingsPart::Theme(choice) => {
+diff --git a/crates/winc-app/src/app/snapshot/settings/appearance.rs b/crates/winc-app/src/app/snapshot/settings/appearance.rs
+index b5e1966d3db8fd9d7c1e7d3afa7c79e9929e18a1..125141063688a1268a9d07d917b806ff1352f4fe 100644
+--- a/crates/winc-app/src/app/snapshot/settings/appearance.rs
++++ b/crates/winc-app/src/app/snapshot/settings/appearance.rs
+@@ -14,3 +14,52 @@
++#[test]
++fn opacity_sliders_are_independent() {
++    let (mut app, root) = theme_app("opacity");
++    app.open_settings();
++    app.settings.motion = None;
++    app.settings_show_page(SettingsPage::Appearance);
++    let layout = app.settings_layout();
++    let row = layout.row(Setting::WindowOpacity).unwrap().row;
++    app.settings.scroll = (row.y - layout.body.y).clamp(0., layout.max_scroll());
++    for setting in [Setting::WindowOpacity, Setting::FloatingOpacity] {
++        paint(&mut app);
++        let part = SettingsPart::Opacity(setting);
++        let point = settings_point(&app, part);
++        assert_eq!(app.settings_part_at(point.0, point.1), Some(part));
++        click(&mut app, point);
++        assert_eq!(app.opacity_value(setting), 50.);
++        app.settings_adjust(setting, true);
++        assert_eq!(app.opacity_value(setting), 55.);
++    }
++    app.set_opacity(Setting::WindowOpacity, 80.);
++    assert_eq!(app.config.ui_floating_opacity, Some(55.));
++    let config = std::fs::read_to_string(root.join("config.json")).unwrap();
++    assert!(config.contains("windowOpacity") && config.contains("floatingOpacity"));
++    delete_for_test(&root).unwrap();
++}
++
++#[cfg(windows)]
++#[test]
++fn window_opacity_preserves_foreground_alpha() {
++    let mut app = blank_app(true);
++    app.window.controls = true;
++    app.config.ui_window_opacity = Some(50.);
++    paint(&mut app);
++    let renderer = app.frame.renderer.as_ref().unwrap();
++    assert!(renderer.is_transparent());
++    let pixels = &renderer.snapshot().unwrap().pixels;
++    assert!(
++        pixels
++            .iter()
++            .filter(|p| (126..=129).contains(&(**p >> 24)))
++            .count()
++            > pixels.len() / 2
++    );
++    assert!(pixels.iter().any(|p| p >> 24 == 255));
++    app.config.ui_window_opacity = Some(100.);
++    paint(&mut app);
++    assert!(!app.frame.renderer.as_ref().unwrap().is_transparent());
++}
++
+ /// 新建主题时用于测试的配置目录：`config.json` 放在临时目录中，主题目录在它旁边。
+ ///
+ /// 外观固定为浅色：跟随系统时，系统为深色外观的机器上选用浅色主题不改变当前的配色。
+diff --git a/crates/winc-app/src/view.rs b/crates/winc-app/src/view.rs
+index 1d28ce3a095b06b6cd15238ae88a76d28063b66f..4b00f590578d9a35cab224b27047750c3a325eee 100644
+--- a/crates/winc-app/src/view.rs
++++ b/crates/winc-app/src/view.rs
+@@ -243,7 +243,12 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
+         app.lsp_tips_settle();
+         app.hits.clear();
+     }
+-    frame.base(&base(app));
++    let alpha = app.window_alpha();
++    if alpha < 1. {
++        app.paint_window_base(frame, alpha);
++    } else {
++        frame.base(&base(app));
++    }
+     let layout = app.layout;
+     if !partial {
+         app.panels.tree.overflow = tree_overflow(app, frame);
+diff --git a/crates/winc-app/src/view/editor.rs b/crates/winc-app/src/view/editor.rs
+index b477f47f17996b123ba1e747aae8f4cbd8303ad6..30b9bda8a567c3f53b69f9947134c8236158874e 100644
+--- a/crates/winc-app/src/view/editor.rs
++++ b/crates/winc-app/src/view/editor.rs
+@@ -228,7 +228,9 @@ fn draw_surface(app: &mut App, frame: &mut Frame<'_>) -> Option<usize> {
+         && app.display_mode() == Some(winc_editor::PreviewMode::Preview)
+     {
+         let area = app.layout.editor;
+-        frame.surface(area, app.palette.editor_bg);
++        if app.window_alpha() >= 1. {
++            frame.surface(area, app.palette.editor_bg);
++        }
+         frame.within(area, |frame| {
+             super::plugin_page::draw_panel(app, frame, tab, area)
+         });
+diff --git a/crates/winc-app/src/view/editor/hex.rs b/crates/winc-app/src/view/editor/hex.rs
+index 498448c04596e1f89c24a7d978dfcd9216deb076..867cf500ea4376b211c9c5448e0c939cae3428db 100644
+--- a/crates/winc-app/src/view/editor/hex.rs
++++ b/crates/winc-app/src/view/editor/hex.rs
+@@ -23,7 +23,9 @@ pub(super) fn draw_hex(app: &mut App, frame: &mut Frame<'_>, index: usize) {
+     let Some(view) = doc.hex.as_deref() else {
+         return;
+     };
+-    frame.surface(app.layout.editor, p.editor_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(app.layout.editor, p.editor_bg);
++    }
+     if let Some(error) = view.error.clone() {
+         draw_placeholder(app, frame, error, &[]);
+         return;
+diff --git a/crates/winc-app/src/view/git/log.rs b/crates/winc-app/src/view/git/log.rs
+index b8be78f5572b62b8e27100526411b5a723ab7f23..605e7ea70f35026034a9babd9b80ef1fdb67b6cb 100644
+--- a/crates/winc-app/src/view/git/log.rs
++++ b/crates/winc-app/src/view/git/log.rs
+@@ -111,7 +111,9 @@ pub(in crate::view) fn draw_log(app: &mut App, frame: &mut Frame<'_>, id: Docume
+     app.note_log_details_shown(shown);
+     {
+         let p = &*app.palette;
+-        frame.surface(app.log_area(), p.editor_bg);
++        if app.window_alpha() >= 1. {
++            frame.surface(app.log_area(), p.editor_bg);
++        }
+     }
+     // 筛选输入框需要更新自身的排版状态（供点击、拖选使用），因此先单独绘制。
+     app.sync_log_filter();
+diff --git a/crates/winc-app/src/view/git/panel.rs b/crates/winc-app/src/view/git/panel.rs
+index 45dd6c51fb65e07ccc4c1a91282e9891407c8242..400550f8f68a3c9a188e220d861e591aa261679a 100644
+--- a/crates/winc-app/src/view/git/panel.rs
++++ b/crates/winc-app/src/view/git/panel.rs
+@@ -27,7 +27,9 @@ pub(in crate::view) fn draw_git_panel(app: &mut App, frame: &mut Frame<'_>) {
+     }
+     let card = app.layout.git_panel;
+     let p = &*app.palette;
+-    frame.surface(card, p.editor_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(card, p.editor_bg);
++    }
+     let header = Rect::new(card.x, card.y, card.w, PANEL_HEADER);
+     let mut hits = Vec::new();
+     let buttons = draw_buttons(app, frame, header, &mut hits);
+diff --git a/crates/winc-app/src/view/plugin_page.rs b/crates/winc-app/src/view/plugin_page.rs
+index 9b33a191085cfb9670c928b72ab3ca58d6ec856f..462c24ffcbf59c3c3be857cfea2b6d7b2c1a2230 100644
+--- a/crates/winc-app/src/view/plugin_page.rs
++++ b/crates/winc-app/src/view/plugin_page.rs
+@@ -48,7 +48,9 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, index: usize) {
+         return;
+     }
+     let doc = app.editor.documents[index].id;
+-    frame.surface(area, app.palette.editor_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(area, app.palette.editor_bg);
++    }
+     match app.plugin_page(doc).map(|page| &page.state) {
+         Some(PageState::Starting) => draw_starting(app, frame, doc, area),
+         Some(PageState::Ready(_)) => draw_ready(app, frame, doc, area),
+@@ -72,7 +74,9 @@ pub(in crate::view) fn draw_plugin_panel(app: &mut App, frame: &mut Frame<'_>) {
+     if card.w <= 0.0 || card.h <= 0.0 {
+         return;
+     }
+-    frame.surface(card, app.palette.editor_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(card, app.palette.editor_bg);
++    }
+     let area = app.panel_page_area();
+     if let Some(doc) = app.shown_panel_page() {
+         draw_panel(app, frame, doc, area);
+diff --git a/crates/winc-app/src/view/preview/latex.rs b/crates/winc-app/src/view/preview/latex.rs
+index 6394b3551cc08f921c282a31dcec9a6cc12b2f9f..b07df401fd4ecb3b65d1e91d3598b3276315bb69 100644
+--- a/crates/winc-app/src/view/preview/latex.rs
++++ b/crates/winc-app/src/view/preview/latex.rs
+@@ -18,7 +18,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+     } else if app.latex_waiting() {
+         app.hits.latex_status = Rect::default();
+         app.hide_latex_status();
+-        frame.surface(area, app.palette.editor_bg);
++        if app.window_alpha() >= 1. {
++            frame.surface(area, app.palette.editor_bg);
++        }
+         let message = app
+             .latex_status()
+             .map_or_else(String::new, |(text, _)| text);
+diff --git a/crates/winc-app/src/view/preview/markdown.rs b/crates/winc-app/src/view/preview/markdown.rs
+index 4ad56c4dfd44016317e8b8c5e229d0fb6e8b9af8..b526bbf2a36fb1613691a8866c4a21aa00a8a7b6 100644
+--- a/crates/winc-app/src/view/preview/markdown.rs
++++ b/crates/winc-app/src/view/preview/markdown.rs
+@@ -127,7 +127,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+     }
+     let palette = std::sync::Arc::clone(&app.palette);
+     let p = &*palette;
+-    frame.surface(area, p.editor_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(area, p.editor_bg);
++    }
+     app.preview.markdown.area = area;
+     // 可编辑的预览在排版之前取得当前文字的解析结果，本帧即按最新的结构显示。
+     app.parse_markdown_inline();
+diff --git a/crates/winc-app/src/view/preview/pdf.rs b/crates/winc-app/src/view/preview/pdf.rs
+index 578b3f25304fc1cb381d9401af4d052196217e94..43c17f95a8ed0fab80cdbac7742efbd7e452cd73 100644
+--- a/crates/winc-app/src/view/preview/pdf.rs
++++ b/crates/winc-app/src/view/preview/pdf.rs
+@@ -34,7 +34,9 @@ const STRIP_MIN_AREA: f32 = 560.0;
+ /// 在 `area`（窗口坐标）里画当前标签的 PDF。
+ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+     let p = &*app.palette;
+-    frame.surface(area, p.editor_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(area, p.editor_bg);
++    }
+     app.preview.pdf.area = area;
+     // 终端最大化后编辑区零宽：不按零宽重排页面，也不据此改变阅读位置。
+     if area.w <= 0.0 || area.h <= 0.0 {
+diff --git a/crates/winc-app/src/view/preview/table.rs b/crates/winc-app/src/view/preview/table.rs
+index a96ed91b75db9254913cfeb420553b344cb8b287..1bccdbfe75db0636961ca17a352c1dd68bc68796 100644
+--- a/crates/winc-app/src/view/preview/table.rs
++++ b/crates/winc-app/src/view/preview/table.rs
+@@ -84,7 +84,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, index: usize,
+ 
+     let p = &*palette;
+     app.preview.table_layout.area = area;
+-    frame.surface(area, p.editor_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(area, p.editor_bg);
++    }
+     let bar = (table.sheets.len() > 1 || sheet.truncated || filtered)
+         .then(|| Rect::new(area.x, area.bottom() - BAR, area.w, BAR));
+ 
+diff --git a/crates/winc-app/src/view/settings.rs b/crates/winc-app/src/view/settings.rs
+index e7827037e5896f48f6394653660af9b76bf7c48f..bb5b69ffa25466ee5edf308d69ea62f6cceb5533 100644
+--- a/crates/winc-app/src/view/settings.rs
++++ b/crates/winc-app/src/view/settings.rs
+@@ -1223,6 +1223,29 @@ fn draw_switch(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
+ /// 按钮平时没有底色，悬停时才有；到达可调范围的上下限时，对应一侧的按钮变淡。
+ fn draw_stepper(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
+     let p = &*app.palette;
++    if row.setting.opacity_slider() {
++        let track = Setting::opacity_track(row.control);
++        let value = app.opacity_value(row.setting);
++        let fill = track.w * value / 100.;
++        let x = track.x + fill;
++        let cy = track.y + 2.;
++        frame.rect_clipped(track, 2., p.switch_off, clip);
++        frame.rect_clipped(Rect::new(track.x, track.y, fill, 4.), 2., p.accent, clip);
++        frame.rect_clipped(Rect::new(x - 6., cy - 6., 12., 12.), 6., p.accent, clip);
++        frame.rect_clipped(Rect::new(x - 3., cy - 3., 6., 6.), 3., p.text, clip);
++        let label = format!("{value:.0}%");
++        let w = frame.measure(Font::ui(app.fonts.ui), &label);
++        caps_label(
++            frame,
++            app,
++            app.fonts.ui,
++            (row.control.right() - w - 6., row.control),
++            &label,
++            p.text,
++            clip,
++        );
++        return;
++    }
+     let parts = StepperParts::new(row.control);
+     let (value, at_min, at_max) = app.setting_value(row.setting);
+ 
+diff --git a/crates/winc-app/src/view/status.rs b/crates/winc-app/src/view/status.rs
+index 467fb55e4fdf195013ee78344100633528090282..fc5819d96c7aa66835da4be6457ff4c88bef6ca9 100644
+--- a/crates/winc-app/src/view/status.rs
++++ b/crates/winc-app/src/view/status.rs
+@@ -454,7 +454,9 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
+     let palette = std::sync::Arc::clone(&app.palette);
+     let p = &*palette;
+     let bar = app.layout.status;
+-    frame.surface(bar, p.frame_bg);
++    if app.window_alpha() >= 1. {
++        frame.surface(bar, p.frame_bg);
++    }
+     // 隐藏时只剩窗口底边的边距；Vim 命令行临时占用这一行。
+     let prompt = app.vim_prompt_open();
+     if !prompt && !app.status_bar_shown() {
+diff --git a/crates/winc-app/src/view/terminal.rs b/crates/winc-app/src/view/terminal.rs
+index efbb41a0783845f9fcd65d6f097291cfc11e3eeb..1ece7a6b453045f182dffff9de7af3ebe4dfd235 100644
+--- a/crates/winc-app/src/view/terminal.rs
++++ b/crates/winc-app/src/view/terminal.rs
+@@ -153,7 +153,9 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>) {
+                 term_palette.editor_bg
+             };
+             if let Some(bg) = app.terminal_dock_bg(dock, Some(target_bg)) {
+-                frame.surface(card, bg);
++                if app.window_alpha() >= 1. {
++                    frame.surface(card, bg);
++                }
+             }
+         } else {
+             app.terminal_dock_bg(dock, None);
+@@ -280,7 +282,9 @@ pub(in crate::view) fn draw_editor_terminal(app: &mut App, frame: &mut Frame<'_>
+     let previous = std::mem::take(&mut app.hits.terminal);
+     app.with_terminal_group(at, |app| {
+         with_terminal_palette(app, |app| {
+-            frame.surface(app.layout.editor, app.palette.editor_bg);
++            if app.window_alpha() >= 1. {
++                frame.surface(app.layout.editor, app.palette.editor_bg);
++            }
+             draw_editor_rename(app, frame);
+             draw_panes(app, frame);
+             draw_find(app, frame);
+diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
+index 6fefc38f1a57a28e01673434a51f70ff5aba2f04..8aeab516078ed51981595f78ffa768a4bf942b68 100644
+--- a/crates/winc-config/src/config.rs
++++ b/crates/winc-config/src/config.rs
+@@ -98,6 +98,10 @@ pub struct Config {
+     /// 背景图片在底色之上的不透明度（百分比），默认为 15；范围见
+     /// [`Config::BACKGROUND_OPACITY_RANGE`]。
+     pub ui_background_opacity: Option<f32>,
++    /// Window background opacity in percent.
++    pub ui_window_opacity: Option<f32>,
++    /// Plugin overlay background opacity in percent.
++    pub ui_floating_opacity: Option<f32>,
+     /// 背景图片的显示方式，默认为填充。
+     pub ui_background_fit: Option<BackgroundFit>,
+     /// 是否用系统的标题栏（配置中的 `"titleBarStyle": "native"`）。
+@@ -1021,6 +1025,10 @@ impl Config {
+     pub const BACKGROUND_OPACITY_RANGE: std::ops::RangeInclusive<f32> = 0.0..=100.0;
+     /// 背景图片不透明度的默认值（百分比）。
+     pub const BACKGROUND_OPACITY: f32 = 15.0;
++    /// Default window background opacity in percent.
++    pub const WINDOW_OPACITY: f32 = 100.0;
++    /// Default plugin overlay opacity in percent.
++    pub const FLOATING_OPACITY: f32 = 90.0;
+     /// 制表符长度的合法范围（空格数）。
+     ///
+     /// 超出范围的值在读入时忽略并报告；上下限取自调参。
+diff --git a/crates/winc-config/src/config/fields.rs b/crates/winc-config/src/config/fields.rs
+index 0052a45fd349f31d8ae26baaaa543e2cf4b2ca3e..3f81ffb7288d7e3398fdcf1938eeb6e54bc9f82d 100644
+--- a/crates/winc-config/src/config/fields.rs
++++ b/crates/winc-config/src/config/fields.rs
+@@ -254,6 +254,26 @@ const UI: &[Field] = &[
+         },
+         write: |config| config.ui_background_opacity.map(number),
+     },
++    Field {
++        key: "windowOpacity",
++        hint: Hint::Number,
++        read: |config, value, name, problems| {
++            let label = t!("config-label-background-opacity");
++            let range = Config::BACKGROUND_OPACITY_RANGE;
++            config.ui_window_opacity = read_number(value, name, range, label, problems);
++        },
++        write: |config| config.ui_window_opacity.map(number),
++    },
++    Field {
++        key: "floatingOpacity",
++        hint: Hint::Number,
++        read: |config, value, name, problems| {
++            let label = t!("config-label-background-opacity");
++            let range = Config::BACKGROUND_OPACITY_RANGE;
++            config.ui_floating_opacity = read_number(value, name, range, label, problems);
++        },
++        write: |config| config.ui_floating_opacity.map(number),
++    },
+     Field {
+         key: "backgroundFit",
+         hint: Hint::String,
+diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
+index d77ca62626e9baf0fa2910b68683ada40fcca5b5..501d0f7f0f8ef9991a5194c95b13e43250793187 100644
+--- a/crates/winc-i18n/locales/en-US/settings.ftl
++++ b/crates/winc-i18n/locales/en-US/settings.ftl
+@@ -233,6 +233,10 @@ settings-close-tab-on-double-click = Double-Click to Close Tabs
+ settings-rename-on-tab-click = Rename on Tab Click
+ settings-new-file-on-double-click = Double-Click Tab Bar to Create File
+ settings-background-image = Image
++settings-window-opacity = Window background opacity
++settings-floating-opacity = Plugin overlay opacity
++settings-window-opacity-desc = Windows with custom title bars. Text and icons stay sharp.
++settings-floating-opacity-desc = Applies to floating plugin pages and terminals unless overridden.
+ settings-background-opacity = Opacity
+ settings-background-fit = Fit
+ settings-background-fit-fill = Fill
+diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
+index 4136c70fc1ab37c0285fa4261eb6370c31fa784f..f7629b1137d9dbaf8fd408bc5816a4f452b8537a 100644
+--- a/crates/winc-i18n/locales/zh-CN/settings.ftl
++++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
+@@ -233,6 +233,10 @@ settings-close-tab-on-double-click = 双击关闭标签页
+ settings-rename-on-tab-click = 单击标签页时重命名
+ settings-new-file-on-double-click = 双击标签栏新建文件
+ settings-background-image = 图片
++settings-window-opacity = 窗口背景不透明度
++settings-floating-opacity = 插件悬浮窗不透明度
++settings-window-opacity-desc = 适用于 Windows 自绘标题栏，文字和图标保持清晰
++settings-floating-opacity-desc = 用于插件页面和终端的悬浮背景，插件可单独指定
+ settings-background-opacity = 不透明度
+ settings-background-fit = 显示方式
+ settings-background-fit-fill = 填充
+diff --git a/crates/winc-layout/src/settings.rs b/crates/winc-layout/src/settings.rs
+index f96e69bc3ac567951f8c9534704eaf0ce9d12102..6792604df45cbb844e84af6bd8621ce03ac6640b 100644
+--- a/crates/winc-layout/src/settings.rs
++++ b/crates/winc-layout/src/settings.rs
+@@ -208,6 +208,10 @@ pub enum Setting {
+     BackgroundFit,
+     /// 背景图片的不透明度（`ui.backgroundOpacity`）。
+     BackgroundOpacity,
++    /// Main window background opacity.
++    WindowOpacity,
++    /// Default plugin overlay background opacity.
++    FloatingOpacity,
+     /// 文件树把连续的单子目录合并显示为一行。
+     CompactFolders,
+     /// 文件树的排序方式（`tree.sortOrder`）。
+diff --git a/crates/winc-layout/src/settings/controls.rs b/crates/winc-layout/src/settings/controls.rs
+index 722033fa5726aa3d4fbb2f55a8f5054703b4885a..f0846f4983fe3df78d953b9eef3795ff023eb072 100644
+--- a/crates/winc-layout/src/settings/controls.rs
++++ b/crates/winc-layout/src/settings/controls.rs
+@@ -3,6 +3,21 @@
+ use super::*;
+ 
+ impl Setting {
++    /// Whether this numeric setting uses a percentage slider.
++    pub fn opacity_slider(self) -> bool {
++        matches!(self, Self::WindowOpacity | Self::FloatingOpacity)
++    }
++
++    /// The slider track, excluding the value label.
++    pub fn opacity_track(control: Rect) -> Rect {
++        Rect::new(
++            control.x + 7.,
++            control.y + (control.h - 4.) * 0.5,
++            (control.w - 68.).max(1.),
++            4.,
++        )
++    }
++
+     /// 是否为填写的文本（程序路径、列表、接口地址、模型名、密钥）：没有可选的菜单，始终绘制为
+     /// 输入框。
+     pub fn is_text_field(self) -> bool {
+@@ -111,6 +126,8 @@ impl Setting {
+             | Setting::EditorFontWeight
+             | Setting::UiSize
+             | Setting::FontWeight
++            | Setting::WindowOpacity
++            | Setting::FloatingOpacity
+             | Setting::BackgroundOpacity
+             | Setting::TerminalSize
+             | Setting::TerminalLineHeight
+@@ -527,6 +544,7 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
+         }
+         SettingControl::Button => (SETTINGS_BUTTON_W, SETTINGS_CONTROL_H),
+         SettingControl::Switch => (SETTINGS_SWITCH_W, SETTINGS_SWITCH_H),
++        SettingControl::Stepper if setting.opacity_slider() => (198.0, SETTINGS_CONTROL_H),
+         SettingControl::Stepper => (SETTINGS_STEP_W * 2.0 + SETTINGS_VALUE_W, SETTINGS_CONTROL_H),
+         // 没有名称（组标题就是名称），缩略图排满整行。
+         SettingControl::ThemeList => {
+diff --git a/crates/winc-layout/src/settings/descriptions.rs b/crates/winc-layout/src/settings/descriptions.rs
+index fe9326754a2506d29d68a56c12ec53a488cd7f4b..d66d0defe69fc81eff7c28585b37d4c9bc24fdfa 100644
+--- a/crates/winc-layout/src/settings/descriptions.rs
++++ b/crates/winc-layout/src/settings/descriptions.rs
+@@ -109,6 +109,8 @@ impl Setting {
+             Setting::SmoothScrolling => Some(t!("settings-smooth-scrolling-desc")),
+             Setting::BackgroundImage => Some(t!("settings-background-image-desc")),
+             Setting::BackgroundFit => Some(t!("settings-background-fit-desc")),
++            Setting::WindowOpacity => Some(t!("settings-window-opacity-desc")),
++            Setting::FloatingOpacity => Some(t!("settings-floating-opacity-desc")),
+             Setting::BackgroundOpacity => Some(t!("settings-background-opacity-desc")),
+             Setting::RemoteImages => Some(t!("settings-remote-images-desc")),
+             Setting::CursorStyle => Some(t!("settings-cursor-style-desc")),
+diff --git a/crates/winc-layout/src/settings/names.rs b/crates/winc-layout/src/settings/names.rs
+index f384f461908285085b619e5743aa4918ed0f0447..b80722b277bdecc353f711910357b996123d2131 100644
+--- a/crates/winc-layout/src/settings/names.rs
++++ b/crates/winc-layout/src/settings/names.rs
+@@ -95,6 +95,8 @@ impl Setting {
+             S::SystemTitleBar => "ui.titleBarStyle",
+             S::BackgroundImage => "ui.backgroundImage",
+             S::BackgroundFit => "ui.backgroundFit",
++            S::WindowOpacity => "ui.windowOpacity",
++            S::FloatingOpacity => "ui.floatingOpacity",
+             S::BackgroundOpacity => "ui.backgroundOpacity",
+             S::CompactFolders => "tree.compactFolders",
+             S::TreeSortOrder => "tree.sortOrder",
+@@ -346,6 +348,8 @@ impl Setting {
+             Setting::SmoothScrolling => t!("settings-smooth-scrolling"),
+             Setting::BackgroundImage => t!("settings-background-image"),
+             Setting::BackgroundFit => t!("settings-background-fit"),
++            Setting::WindowOpacity => t!("settings-window-opacity"),
++            Setting::FloatingOpacity => t!("settings-floating-opacity"),
+             Setting::BackgroundOpacity => t!("settings-background-opacity"),
+             Setting::Outline => t!("settings-outline"),
+             Setting::OutlinePosition => t!("settings-outline-position"),
+diff --git a/crates/winc-layout/src/settings/pages.rs b/crates/winc-layout/src/settings/pages.rs
+index 620eb1303df5025aa5b27f45249ea67768e407e8..dd0dfea62bba28da58ef0505b15d35284cee98ba 100644
+--- a/crates/winc-layout/src/settings/pages.rs
++++ b/crates/winc-layout/src/settings/pages.rs
+@@ -217,7 +217,13 @@ impl SettingsPage {
+                     group(t!("settings-group-interface"), interface),
+                     group(
+                         t!("settings-group-background"),
+-                        vec![S::BackgroundImage, S::BackgroundFit, S::BackgroundOpacity],
++                        vec![
++                            S::WindowOpacity,
++                            S::FloatingOpacity,
++                            S::BackgroundImage,
++                            S::BackgroundFit,
++                            S::BackgroundOpacity,
++                        ],
+                     ),
+                 ]
+             }
+@@ -678,6 +684,8 @@ impl Setting {
+             }
+             S::BackgroundImage
+             | S::BackgroundFit
++            | S::WindowOpacity
++            | S::FloatingOpacity
+             | S::BackgroundOpacity
+             | S::NewTheme(_)
+             | S::ImportTheme
+diff --git a/crates/winc-layout/src/settings/parts.rs b/crates/winc-layout/src/settings/parts.rs
+index b32dac6c7a44d198fc8c9c7104a00269c87486dc..0a7340bf546a36193befc92ff6a1c809e2636aac 100644
+--- a/crates/winc-layout/src/settings/parts.rs
++++ b/crates/winc-layout/src/settings/parts.rs
+@@ -81,6 +81,8 @@ pub enum SettingsPart {
+     KeyCancel,
+     /// 数值的减号。
+     Decrease(Setting),
++    /// A draggable background opacity control.
++    Opacity(Setting),
+     /// 数值的加号。
+     Increase(Setting),
+     /// 一张主题缩略图（连同下方的名称）。
+@@ -146,6 +148,9 @@ impl SettingsLayout {
+             SettingControl::Action | SettingControl::Choice | SettingControl::Button => {
+                 Some(SettingsPart::Action(row.setting))
+             }
++            SettingControl::Stepper if row.setting.opacity_slider() => {
++                Some(SettingsPart::Opacity(row.setting))
++            }
+             SettingControl::Stepper => {
+                 let parts = StepperParts::new(row.control);
+                 if parts.minus.contains(x, y) {

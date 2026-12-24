@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 1,
+  "type": "declarative",
+  "id": "terminal-float",
+  "name": "Terminal Float",
+  "version": "0.1.0",
+  "winc": ">=0.3.1030",
+  "description": "Toggle a floating PowerShell terminal with Ctrl+J. Use + for another shell.",
+  "permissions": [{"kind":"process","command":"pwsh"}],
+  "contributes": {
+    "commands": [
+      {"id":"show","title":"PowerShell","in":"terminal","command":"pwsh","shell":false,"cwd":"${project:root}","when":{"remote":false}}
+    ],
+    "keybindings": [
+      {"key":"ctrl+j","command":"terminal-float.show","priority":true,"when":{"remote":false},
+       "floating":{"nativeShell":true,"width":"70%","height":"70%","anchor":"center","hide":null}}
+    ]
+  }
+}

@@ -1,0 +1,200 @@
+diff --git a/crates/winc-app/src/app/input/keyboard.rs b/crates/winc-app/src/app/input/keyboard.rs
+index 7a913c0df360ee3e9adc59adcea7c010ade4b737..290b231a3f828f2515f96466131473472ae217e0 100644
+--- a/crates/winc-app/src/app/input/keyboard.rs
++++ b/crates/winc-app/src/app/input/keyboard.rs
+@@ -202,6 +202,14 @@ impl App {
+             return;
+         }
+ 
++        if self.input.pending_chord.is_none()
++            && !self.overlays.picker.open
++            && let Some(stroke) = stroke
++            && self.priority_shortcut(stroke, event.repeat)
++        {
++            return;
++        }
++
+         // 全屏查看图时，关闭、缩放等按键先交给查看器处理。
+         if self.diagram_view_key(&event.logical_key, &base, cmd) {
+             return;
+diff --git a/crates/winc-app/src/app/plugins/shortcuts.rs b/crates/winc-app/src/app/plugins/shortcuts.rs
+index 1c85d5210f7f5f024e480650ef4f10728fbe36e6..8873b603e5f28fbdf25ef81fb16aae9d2d064145 100644
+--- a/crates/winc-app/src/app/plugins/shortcuts.rs
++++ b/crates/winc-app/src/app/plugins/shortcuts.rs
+@@ -123,8 +123,16 @@ enum EditorStep {
+     Named(String),
+ }
+ 
++#[derive(Debug, Clone, PartialEq)]
++struct Priority {
++    id: String,
++    target: PluginKey,
++    when: Option<usize>,
++}
++
+ #[derive(Debug, Default, PartialEq)]
+ pub(super) struct Shortcuts {
++    priority: HashMap<Stroke, Vec<Priority>>,
+     keys: HashMap<Stroke, Bindings>,
+     steps: Vec<Arc<[EditorStep]>>,
+     /// 每组步骤中所有命名片段都适用的语言，`None` 表示不限。
+@@ -271,6 +279,68 @@ impl Shortcuts {
+                     (target, _) => Assigned::Target(target.id().to_owned()),
+                 };
+                 // 用户为该目标写了条目时，插件指定的键都不生效。
++                if local
++                    && binding.priority
++                    && let Assigned::Target(id) = &at
++                    && binding.languages.is_none()
++                    && keys.1.is_none()
++                {
++                    let mut activation = binding.when.clone();
++                    if let Some(files) = config
++                        .floating_windows
++                        .as_ref()
++                        .and_then(|v| v.get(id))
++                        .and_then(|v| v.get("projectFiles"))
++                        .and_then(winc_config::Json::as_array)
++                    {
++                        activation.project_files = Some(
++                            files
++                                .iter()
++                                .filter_map(winc_config::Json::as_str)
++                                .filter(|s| {
++                                    !s.contains("..") && !s.contains('\\') && !s.starts_with('/')
++                                })
++                                .map(str::to_owned)
++                                .collect(),
++                        );
++                    }
++                    let when = (activation != When::default()).then(|| {
++                        add_patterns(patterns, &activation);
++                        out.conditions
++                            .push(Conditions::of(&activation, plugin, config));
++                        sources.push(&binding.when);
++                        out.conditions.len() - 1
++                    });
++                    let item = Priority {
++                        id: id.clone(),
++                        target,
++                        when,
++                    };
++                    let defaults = [keys];
++                    for &(first, second) in user.keys(id).unwrap_or(&defaults) {
++                        if second.is_some() || Mods::SHIFT.has(first.mods) {
++                            continue;
++                        }
++                        if user.keys(id).is_none()
++                            && custom
++                                .iter()
++                                .any(|&other| winc_keymap::clashes(keys, other))
++                        {
++                            continue;
++                        }
++                        out.priority.entry(first).or_default().push(item.clone());
++                        assigned.push((at.clone(), (first, None)));
++                    }
++                    // User remaps must retain the same workspace constraint.
++                    for entries in out.keys.values_mut() {
++                        entries.global.retain(|b| {
++                            let same_code = matches!(b.target, PluginKey::UserCode(i)
++                                if key_rows::code_target(id).as_ref()==out.user_code.get(i));
++                            b.plugin != USER || (b.target != target && !same_code)
++                        });
++                    }
++                    continue;
++                }
+                 if let Assigned::Target(id) = &at
+                     && user.keys(id).is_some()
+                 {
+@@ -437,6 +507,90 @@ fn snippet_languages(active: &Contributions, id: &str) -> Option<BTreeSet<&'stat
+ }
+ 
+ impl App {
++    pub(in crate::app) fn priority_shortcut(&mut self, stroke: Stroke, repeat: bool) -> bool {
++        let order = self.config.priority_keys.as_deref();
++        let table = winc_keymap::current();
++        let native = table.iter().find(|b| {
++            b.first == stroke
++                && b.second.is_none()
++                && (b.action == Action::ToggleSidebar
++                    || order.is_some_and(|keys| keys.contains(&b.action.id())))
++        });
++        let rank = |id: &str| {
++            order
++                .and_then(|list| list.iter().position(|s| s == id))
++                .unwrap_or(usize::MAX)
++        };
++        let mut chosen: Option<&Priority> = None;
++        let mut tied = false;
++        if let Some(active) = self.contributions()
++            && let Some(entries) = active.shortcuts.priority.get(&stroke)
++        {
++            let input = self.plugin_key_input();
++            for item in entries {
++                if item
++                    .when
++                    .is_some_and(|w| !active.shortcuts.conditions[w].matches(&input))
++                {
++                    continue;
++                }
++                let available = match item.target {
++                    PluginKey::Command(i) => {
++                        self.plugin_command_context().available(&active.commands[i])
++                    }
++                    PluginKey::Code(i) => self.code_key_available(i),
++                    _ => false,
++                };
++                if !available {
++                    continue;
++                }
++                if let Some(old) = chosen {
++                    if rank(&item.id) > rank(&old.id) {
++                        continue;
++                    }
++                    if rank(&item.id) == rank(&old.id) {
++                        tied |= old.id != item.id;
++                        continue;
++                    }
++                }
++                chosen = Some(item);
++                tied = false;
++            }
++        }
++        if let Some(binding) = native
++            && (chosen.is_none()
++                || tied
++                || chosen.is_some_and(|item| rank(&binding.action.id()) < rank(&item.id)))
++        {
++            if !repeat {
++                if tied {
++                    self.notify(
++                        NoticeKind::Warning,
++                        "Conflicting plugin shortcuts. Set keyboard.priority to choose a target.",
++                    );
++                }
++                self.run_action(binding.action);
++            }
++            return true;
++        }
++        if tied {
++            if !repeat {
++                self.notify(
++                    NoticeKind::Warning,
++                    "Conflicting plugin shortcuts. Set keyboard.priority to choose a target.",
++                );
++            }
++            return false;
++        }
++        if let Some(item) = chosen.cloned() {
++            if repeat {
++                return true;
++            }
++            return self.run_plugin_key(item.target).unwrap_or(false);
++        }
++        false
++    }
++
+     pub(in crate::app) fn plugin_key(
+         &self,
+         stroke: Stroke,

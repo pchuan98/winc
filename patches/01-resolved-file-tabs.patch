@@ -1,0 +1,37 @@
+diff --git a/crates/winc-editor/src/lib.rs b/crates/winc-editor/src/lib.rs
+index 83c0fe2830085696b447989fa8ee7f52f697c464..66aa669691e8593f6468cab7c5d822cfed872d0b 100644
+--- a/crates/winc-editor/src/lib.rs
++++ b/crates/winc-editor/src/lib.rs
+@@ -272,6 +272,8 @@ impl Editor {
+     /// 使用已核对的文档路径打开标签，不再解析符号链接。
+     pub fn open_resolved(&mut self, path: &Path) -> usize {
+         let index = self.pending_at(path.to_owned(), None);
++        // A document slot is not necessarily a tab in the focused pane.
++        let index = self.bring(index);
+         self.active = Some(index);
+         index
+     }
+diff --git a/crates/winc-editor/src/panes/tests.rs b/crates/winc-editor/src/panes/tests.rs
+index dd6b5d03ae4f6ed046f898801a08b53d06398d78..ae1faaee4fe413a525a2c098b917d03f728d776f 100644
+--- a/crates/winc-editor/src/panes/tests.rs
++++ b/crates/winc-editor/src/panes/tests.rs
+@@ -4,6 +4,19 @@ use super::*;
+ use crate::{Command, Document, Editor};
+ use winc_core::Selection;
+ 
++#[test]
++fn resolved_paths_enter_the_focused_pane_once() {
++    let mut app = Editor::default();
++    let file = std::path::Path::new("Demo.cs");
++    assert_eq!(app.open_resolved(file), 0);
++    assert_eq!(app.tab_count(), 1);
++    assert_eq!(app.tabs()[0].path.as_deref(), Some(file));
++    app.new_untitled();
++    assert_eq!(app.open_resolved(file), 0);
++    assert_eq!(app.active, Some(0));
++    assert_eq!(app.tab_count(), 2);
++}
++
+ /// 前台窗格开着三个未命名文档，内容各是十行。
+ fn editor() -> Editor {
+     let mut editor = Editor::default();

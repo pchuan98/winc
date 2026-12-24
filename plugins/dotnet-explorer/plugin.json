@@ -1,0 +1,22 @@
+{
+  "manifestVersion": 1,
+  "type": "code",
+  "id": "dotnet-explorer",
+  "name": ".NET Explorer",
+  "version": "0.2.0",
+  "winc": ">=0.3.1030",
+  "description": "Ctrl+B toggles the solution tree in local .NET workspaces.",
+  "permissions": [
+    {"kind":"process","command":"python","args":["-I","${plugin:dir}/explorer.py"]},
+    {"kind":"file","scope":"workspace"}
+  ],
+  "main": {"command":"python -I ${plugin:dir}/explorer.py"},
+  "contributes": {
+    "pages": [{"id":"solution","title":".NET Explorer","where":"panel"}],
+    "keybindings": [
+      {"key":"ctrl+b","command":"page:dotnet-explorer.solution","priority":true,
+       "when":{"remote":false,"projectFiles":["**/*.slnx","**/*.sln","**/*.csproj","**/*.fsproj","**/*.vbproj"]},
+       "floating":{"width":"72%","height":"70%","maxWidth":760,"maxHeight":640,"anchor":"top","y":54}}
+    ]
+  }
+}

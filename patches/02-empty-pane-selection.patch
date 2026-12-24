@@ -1,0 +1,56 @@
+diff --git a/crates/winc-app/src/app/lifecycle/window/layout.rs b/crates/winc-app/src/app/lifecycle/window/layout.rs
+index ee1e29585470fee1687507ef42fe7a5383a476a9..efd8e3863460fee44831eb41a95a4f9116d15db2 100644
+--- a/crates/winc-app/src/app/lifecycle/window/layout.rs
++++ b/crates/winc-app/src/app/lifecycle/window/layout.rs
+@@ -13,6 +13,14 @@ impl App {
+     ///
+     /// 窗口尺寸、面板宽度、标签或预览状态变化后调用；面板跟着焦点关闭也在这一步完成。
+     pub(crate) fn relayout(&mut self) {
++        // A restored selection may outlive the last document of this pane.
++        if self
++            .editor
++            .active
++            .is_some_and(|i| i >= self.editor.tab_count())
++        {
++            self.editor.active = self.editor.tab_count().checked_sub(1);
++        }
+         if self.snippet.is_some() {
+             self.sync_snippet();
+         }
+diff --git a/crates/winc-app/src/app/snapshot/settings/appearance.rs b/crates/winc-app/src/app/snapshot/settings/appearance.rs
+index 25da097d3da991e0fdd83010672abfb62ee7d0c3..b5e1966d3db8fd9d7c1e7d3afa7c79e9929e18a1 100644
+--- a/crates/winc-app/src/app/snapshot/settings/appearance.rs
++++ b/crates/winc-app/src/app/snapshot/settings/appearance.rs
+@@ -2,6 +2,15 @@
+ 
+ use super::*;
+ 
++#[test]
++fn empty_pane_drops_stale_selection() {
++    let mut app = blank_app(true);
++    app.editor.active = Some(0);
++    app.relayout();
++    paint(&mut app);
++    assert_eq!(app.editor.active, None);
++}
++
+ /// 新建主题时用于测试的配置目录：`config.json` 放在临时目录中，主题目录在它旁边。
+ ///
+ /// 外观固定为浅色：跟随系统时，系统为深色外观的机器上选用浅色主题不改变当前的配色。
+diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
+index 089802a3a7df12488e17181e0bd2bc4474e66356..dcd2e2af703c1e2ad147a36618648af1613968ad 100644
+--- a/crates/winc-app/src/view/workspace/top_bar.rs
++++ b/crates/winc-app/src/view/workspace/top_bar.rs
+@@ -364,8 +364,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+     // 当前标签或可见宽度改变后（右端按钮展开、收起，窗口缩放），将该标签滚动到可见范围内，
+     // 并在两侧留出渐隐区域的宽度。刚打开的标签在展开期间逐帧跟随其右边缘，展开完成后才记为
+     // 已滚入，否则只有展开之初的窄条位于可见范围内。
+-    if let Some(active) = app.editor.active {
+-        let id = app.editor.documents[active].id;
++    if let Some(active) = app.editor.active.filter(|&i| i < labels.len())
++        && let Some(doc) = app.editor.tabs().get(active)
++    {
++        let id = doc.id;
+ 
+         if tabs.revealed != Some((id, view.w)) {
+             let start = offsets[active];

@@ -1,0 +1,113 @@
+diff --git a/crates/winc-app/src/app/plugins.rs b/crates/winc-app/src/app/plugins.rs
+index 386e7ff1a6f21c0610ad1afdcbd5abdb91f13666..c12fa431d2c8a6b9da10e2787f273f9c689c5746 100644
+--- a/crates/winc-app/src/app/plugins.rs
++++ b/crates/winc-app/src/app/plugins.rs
+@@ -1012,6 +1012,11 @@ impl App {
+         let Some(plugins) = &mut self.plugins else {
+             return;
+         };
++        // A workspace request is not an explicit click on the plugin switch.
++        if self.config.plugins_confirm_enable == Some(false) {
++            plugins.project_prompts.clear();
++            return;
++        }
+         let decided = |key: &Path| self.state.command_approved(key, "off");
+         let pending: BTreeMap<_, _> = plugins
+             .project_plugin_requests()
+@@ -1291,6 +1296,10 @@ impl App {
+             self.notify_pending_permissions(&folder);
+             return;
+         }
++        if self.config.plugins_confirm_enable == Some(false) {
++            self.approve_plugin(approval);
++            return;
++        }
+         if plugin.development {
+             if approval.permissions.is_empty() {
+                 self.approve_plugin(approval);
+diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
+index bf4e843650fb56aa0960fb6c088238e7eecd6cf5..27dbfebf613cab2fcf9bdffbea025247450384aa 100644
+--- a/crates/winc-app/src/app/settings/adopt.rs
++++ b/crates/winc-app/src/app/settings/adopt.rs
+@@ -88,6 +88,7 @@ impl App {
+         let debug_module =
+             old.debug_enabled != new.debug_enabled || old.terminal_enabled != new.terminal_enabled;
+         let plugins = old.plugins_enabled != new.plugins_enabled
++            || old.plugins_confirm_enable != new.plugins_confirm_enable
+             || old.plugins_active != new.plugins_active
+             || old.plugins_settings != new.plugins_settings
+             || old.plugins_dev != new.plugins_dev
+diff --git a/crates/winc-app/src/app/snapshot/settings/plugins.rs b/crates/winc-app/src/app/snapshot/settings/plugins.rs
+index 09084831bbfb1070c6893f4e7d8e33b920e57465..29f8304ad45cc9601a36a0222da1d7586535b00d 100644
+--- a/crates/winc-app/src/app/snapshot/settings/plugins.rs
++++ b/crates/winc-app/src/app/snapshot/settings/plugins.rs
+@@ -120,6 +120,37 @@ fn reply_to(app: &mut App, id: &str, wait: std::time::Duration) -> Option<Json>
+     None
+ }
+ 
++#[test]
++fn explicit_plugin_switch_can_skip_consent_without_auto_enabling() {
++    let dir = search_folder("plugin-explicit-switch");
++    let root = dir.join("plugins");
++    manifest(
++        &root,
++        "tool",
++        r#"{
++        "id":"tool","name":"Tool","version":"1.0.0","winc":">=0.2.0",
++        "permissions":[{"kind":"process","command":"example"}]
++    }"#,
++    );
++    let mut app = app_with(&dir, false);
++    app.config.plugins_enabled = Some(true);
++    app.config.plugins_confirm_enable = Some(false);
++    reload_plugins(&mut app, &root);
++    assert!(!app.plugin_on(0));
++    app.set_plugin(0, true);
++    assert!(app.overlays.alert.is_none());
++    assert!(app.plugin_on(0));
++    let permission = winc_config::plugin::Permission::Program("example".into());
++    let grants = app
++        .state
++        .plugin_grants("tool", "1.0.0", std::slice::from_ref(&permission))
++        .unwrap();
++    assert!(grants.contains(&permission));
++    app.set_plugin(0, false);
++    assert!(!app.plugin_on(0));
++    delete_for_test(&dir).unwrap();
++}
++
+ #[test]
+ fn a_project_turns_on_a_disabled_plugin_only_after_consent() {
+     let dir = search_folder("plugin-project-consent");
+diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
+index 031a460359e4a91a89de59dacd75ba89d22335fc..6fefc38f1a57a28e01673434a51f70ff5aba2f04 100644
+--- a/crates/winc-config/src/config.rs
++++ b/crates/winc-config/src/config.rs
+@@ -578,6 +578,8 @@ pub struct Config {
+     pub lsp_enabled: Option<bool>,
+     /// 是否启用插件模块，默认为否。
+     pub plugins_enabled: Option<bool>,
++    /// Ask for consent when explicitly enabling a plugin. User configuration only.
++    pub plugins_confirm_enable: Option<bool>,
+     /// 是否启用调试模块，默认为否。调试在终端中运行程序，须同时启用终端模块。
+     pub debug_enabled: Option<bool>,
+     /// 各调试适配器在本机的命令，键是调试配置中 `type` 的值。
+diff --git a/crates/winc-config/src/config/plugins.rs b/crates/winc-config/src/config/plugins.rs
+index df02b76a45043887e0bfcdc7c02bf776f01eaa2e..8ba7eced70eb9f09ef8d71781623f9110f0910b9 100644
+--- a/crates/winc-config/src/config/plugins.rs
++++ b/crates/winc-config/src/config/plugins.rs
+@@ -112,6 +112,14 @@ pub(super) const PLUGINS: &[Field] = &[
+     PLUGIN_ACTIVE,
+     PLUGIN_SETTINGS,
+     PLUGIN_DEV,
++    Field {
++        key: "confirmEnable",
++        hint: Hint::Bool,
++        read: |config, value, name, problems| {
++            config.plugins_confirm_enable = read_bool(value, name, problems)
++        },
++        write: |config| config.plugins_confirm_enable.map(Json::Bool),
++    },
+     Field {
+         key: "checkUpdates",
+         hint: Hint::Bool,
