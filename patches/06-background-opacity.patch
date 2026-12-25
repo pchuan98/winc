@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app.rs b/crates/winc-app/src/app.rs
-index 75519ca0086328d35aa096be920c1b10e9a91061..5b54acc5378c874ac6f604966b1dd30566f06a13 100644
+index 27c353982abffcb9d89dc18053b174ba8d87e190..c190d19c80236256d976bd259b25e09892a0cd5e 100644
 --- a/crates/winc-app/src/app.rs
 +++ b/crates/winc-app/src/app.rs
-@@ -703,6 +703,7 @@ impl Focus {
+@@ -591,6 +591,7 @@ pub enum UserEvent {
  /// 正在进行的鼠标拖动。
  #[derive(Debug, Clone, Copy, PartialEq)]
  enum Drag {
@@ -11,26 +11,25 @@ index 75519ca0086328d35aa096be920c1b10e9a91061..5b54acc5378c874ac6f604966b1dd305
      /// 拖选三栏合并只读一侧的文字。
      MergeSelectSide {
 diff --git a/crates/winc-app/src/app/input/mouse.rs b/crates/winc-app/src/app/input/mouse.rs
-index e71033cfd22ef02ef9cdafe4a3a9b25aff6d2372..e255bdef10ede9cf79db16efdbeeaf35e4ff2105 100644
+index 59bb35ed6dfb0d5698034084302f3ed75d68010e..27997315806aa89394a776706fc7c00386e93985 100644
 --- a/crates/winc-app/src/app/input/mouse.rs
 +++ b/crates/winc-app/src/app/input/mouse.rs
-@@ -454,6 +454,11 @@ impl App {
- 
+@@ -448,6 +448,10 @@ impl App {
      /// 同时结束指针和页面上的滑钮拖动。
      pub(in crate::app) fn end_pointer_drag(&mut self) {
+         self.remember_dragged_size();
 +        if matches!(self.pointer.drag, Drag::Opacity(_)) {
 +            self.pointer.drag = Drag::None;
 +            self.save_config();
-+            return;
 +        }
          if let Drag::PageSlider { doc, .. } = self.pointer.drag
              && let Some(page) = self.plugin_page_mut(doc)
          {
 diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
-index a07ec2aae03a18744910728613c41b593ebfb7cf..82b3cf271b07560df3301be2c31eecdb225a58e4 100644
+index b2d0f212968241acdd0cfee97f85c07d8dbf6024..6433cf163fba89fa184742e38dc2cd692e3b7ebc 100644
 --- a/crates/winc-app/src/app/input/mouse/drag.rs
 +++ b/crates/winc-app/src/app/input/mouse/drag.rs
-@@ -150,6 +150,10 @@ impl App {
+@@ -152,6 +152,10 @@ impl App {
                      self.drag_settings_scrollbar(bar, y, grab);
                      Some(Hover::Scrollbar(bar))
                  }
@@ -41,7 +40,7 @@ index a07ec2aae03a18744910728613c41b593ebfb7cf..82b3cf271b07560df3301be2c31eecdb
                  Drag::SettingsCard { grab } => {
                      self.drag_settings_card(x, y, grab);
                      Some(Hover::None)
-@@ -675,7 +679,7 @@ impl App {
+@@ -680,7 +684,7 @@ impl App {
                  self.request_redraw();
              }
              // 设置卡片在上面设置浮层打开时的分支中拖动；浮层已关闭时不再处理。
@@ -51,10 +50,10 @@ index a07ec2aae03a18744910728613c41b593ebfb7cf..82b3cf271b07560df3301be2c31eecdb
      }
  
 diff --git a/crates/winc-app/src/app/input/mouse/regions.rs b/crates/winc-app/src/app/input/mouse/regions.rs
-index 9ec120516964279425a9f6e3b7951e62189dc025..6f157d230f9982559fafebef48005ba5063bdc59 100644
+index e90b1e33750f7ba0a04b0812ecfeef292014f0e6..6cf4e73cb555112312aa6e9589c4a67e755cbce6 100644
 --- a/crates/winc-app/src/app/input/mouse/regions.rs
 +++ b/crates/winc-app/src/app/input/mouse/regions.rs
-@@ -252,6 +252,11 @@ impl App {
+@@ -256,6 +256,11 @@ impl App {
                  self.settings.selected = setting;
                  self.browse_plugin_setting(setting);
              }
@@ -297,10 +296,10 @@ index 6938d0d72e842abf8ddc7d48843b05ed40979eda..49d36badfc4e917da3f6edac7501dd33
          let (window, scale) = (self.layout.window, renderer.scale());
          if self.settings_reuses_base(window, scale) {
 diff --git a/crates/winc-app/src/app/settings/stepper.rs b/crates/winc-app/src/app/settings/stepper.rs
-index 18439ad32728c8c9d6d396a6d8af212a01e9063a..fa06f29223cd00208681fbbb3906f36bd980a456 100644
+index 984b12db0cd5a397938b33cd9cff27c3779f5e5e..8df2e30368f9e4af1977562341a5e99b8b831f9b 100644
 --- a/crates/winc-app/src/app/settings/stepper.rs
 +++ b/crates/winc-app/src/app/settings/stepper.rs
-@@ -62,6 +62,42 @@ fn line_height_text(ratio: f32) -> String {
+@@ -65,6 +65,42 @@ fn line_height_text(ratio: f32) -> String {
  }
  
  impl App {
@@ -343,7 +342,7 @@ index 18439ad32728c8c9d6d396a6d8af212a01e9063a..fa06f29223cd00208681fbbb3906f36b
      /// 返回数值设置当前的显示值，以及是否已到范围的下限、上限（到限的一侧按钮变淡）。
      pub(crate) fn setting_value(&self, setting: Setting) -> (String, bool, bool) {
          let (value, range) = match setting {
-@@ -85,6 +121,10 @@ impl App {
+@@ -88,6 +124,10 @@ impl App {
                  f32::from(editor_font_weight(&self.config)),
                  Config::FONT_WEIGHT_RANGE,
              ),
@@ -354,7 +353,7 @@ index 18439ad32728c8c9d6d396a6d8af212a01e9063a..fa06f29223cd00208681fbbb3906f36b
              Setting::BackgroundOpacity => (
                  (self.config.ui_background_opacity).unwrap_or(Config::BACKGROUND_OPACITY),
                  Config::BACKGROUND_OPACITY_RANGE,
-@@ -179,6 +219,13 @@ impl App {
+@@ -188,6 +228,13 @@ impl App {
                  self.config.terminal_font_weight = Some(next);
                  self.apply_fonts().ok();
              }
@@ -438,10 +437,10 @@ index b5e1966d3db8fd9d7c1e7d3afa7c79e9929e18a1..125141063688a1268a9d07d917b806ff
  ///
  /// 外观固定为浅色：跟随系统时，系统为深色外观的机器上选用浅色主题不改变当前的配色。
 diff --git a/crates/winc-app/src/view.rs b/crates/winc-app/src/view.rs
-index 1d28ce3a095b06b6cd15238ae88a76d28063b66f..4b00f590578d9a35cab224b27047750c3a325eee 100644
+index 87f8415d189df63575160398b7d0e9f95b1e39c8..e8aa7d4ee9910b440008aba56ea123518a3bbade 100644
 --- a/crates/winc-app/src/view.rs
 +++ b/crates/winc-app/src/view.rs
-@@ -243,7 +243,12 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
+@@ -246,7 +246,12 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
          app.lsp_tips_settle();
          app.hits.clear();
      }
@@ -456,7 +455,7 @@ index 1d28ce3a095b06b6cd15238ae88a76d28063b66f..4b00f590578d9a35cab224b27047750c
      if !partial {
          app.panels.tree.overflow = tree_overflow(app, frame);
 diff --git a/crates/winc-app/src/view/editor.rs b/crates/winc-app/src/view/editor.rs
-index b477f47f17996b123ba1e747aae8f4cbd8303ad6..30b9bda8a567c3f53b69f9947134c8236158874e 100644
+index a48437c7874ccfa158ee0d838e3f328afd2225a7..f4a9107886ce5b1308c5f9576d2f03d6fd631341 100644
 --- a/crates/winc-app/src/view/editor.rs
 +++ b/crates/winc-app/src/view/editor.rs
 @@ -228,7 +228,9 @@ fn draw_surface(app: &mut App, frame: &mut Frame<'_>) -> Option<usize> {
@@ -516,7 +515,7 @@ index 45dd6c51fb65e07ccc4c1a91282e9891407c8242..400550f8f68a3c9a188e220d861e591a
      let mut hits = Vec::new();
      let buttons = draw_buttons(app, frame, header, &mut hits);
 diff --git a/crates/winc-app/src/view/plugin_page.rs b/crates/winc-app/src/view/plugin_page.rs
-index 9b33a191085cfb9670c928b72ab3ca58d6ec856f..462c24ffcbf59c3c3be857cfea2b6d7b2c1a2230 100644
+index f97b3daf7437840213d788b29cfa57c9ea4fb4b0..fed04a33cd0b7c9fb2b9ee7958ad738f034dde3f 100644
 --- a/crates/winc-app/src/view/plugin_page.rs
 +++ b/crates/winc-app/src/view/plugin_page.rs
 @@ -48,7 +48,9 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, index: usize) {
@@ -557,10 +556,10 @@ index 6394b3551cc08f921c282a31dcec9a6cc12b2f9f..b07df401fd4ecb3b65d1e91d3598b327
              .latex_status()
              .map_or_else(String::new, |(text, _)| text);
 diff --git a/crates/winc-app/src/view/preview/markdown.rs b/crates/winc-app/src/view/preview/markdown.rs
-index 4ad56c4dfd44016317e8b8c5e229d0fb6e8b9af8..b526bbf2a36fb1613691a8866c4a21aa00a8a7b6 100644
+index 2eb8dfc7b92064c9c9d9fbc7e8e17cd4ee0df56c..3ba6ccbb89ee7dde6c8672ad3fbe8df1c57bdd97 100644
 --- a/crates/winc-app/src/view/preview/markdown.rs
 +++ b/crates/winc-app/src/view/preview/markdown.rs
-@@ -127,7 +127,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+@@ -128,7 +128,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
      }
      let palette = std::sync::Arc::clone(&app.palette);
      let p = &*palette;
@@ -587,10 +586,10 @@ index 578b3f25304fc1cb381d9401af4d052196217e94..43c17f95a8ed0fab80cdbac7742efbd7
      // 终端最大化后编辑区零宽：不按零宽重排页面，也不据此改变阅读位置。
      if area.w <= 0.0 || area.h <= 0.0 {
 diff --git a/crates/winc-app/src/view/preview/table.rs b/crates/winc-app/src/view/preview/table.rs
-index a96ed91b75db9254913cfeb420553b344cb8b287..1bccdbfe75db0636961ca17a352c1dd68bc68796 100644
+index 94cf9ef0b2c1caf8ff929a97ff57dca4954cc00d..7f0a97383222a1392a4b00f0b2d4718d26bc1dc2 100644
 --- a/crates/winc-app/src/view/preview/table.rs
 +++ b/crates/winc-app/src/view/preview/table.rs
-@@ -84,7 +84,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, index: usize,
+@@ -85,7 +85,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, index: usize,
  
      let p = &*palette;
      app.preview.table_layout.area = area;
@@ -651,7 +650,7 @@ index 467fb55e4fdf195013ee78344100633528090282..fc5819d96c7aa66835da4be6457ff4c8
      let prompt = app.vim_prompt_open();
      if !prompt && !app.status_bar_shown() {
 diff --git a/crates/winc-app/src/view/terminal.rs b/crates/winc-app/src/view/terminal.rs
-index efbb41a0783845f9fcd65d6f097291cfc11e3eeb..1ece7a6b453045f182dffff9de7af3ebe4dfd235 100644
+index d052676b63515f64b6675ec93519a39ca5a45016..cbbc71878bf2114c3d28f096d992ece44c47105f 100644
 --- a/crates/winc-app/src/view/terminal.rs
 +++ b/crates/winc-app/src/view/terminal.rs
 @@ -153,7 +153,9 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>) {
@@ -665,7 +664,7 @@ index efbb41a0783845f9fcd65d6f097291cfc11e3eeb..1ece7a6b453045f182dffff9de7af3eb
              }
          } else {
              app.terminal_dock_bg(dock, None);
-@@ -280,7 +282,9 @@ pub(in crate::view) fn draw_editor_terminal(app: &mut App, frame: &mut Frame<'_>
+@@ -271,7 +273,9 @@ pub(in crate::view) fn draw_editor_terminal(app: &mut App, frame: &mut Frame<'_>
      let previous = std::mem::take(&mut app.hits.terminal);
      app.with_terminal_group(at, |app| {
          with_terminal_palette(app, |app| {
@@ -677,7 +676,7 @@ index efbb41a0783845f9fcd65d6f097291cfc11e3eeb..1ece7a6b453045f182dffff9de7af3eb
              draw_panes(app, frame);
              draw_find(app, frame);
 diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
-index 6fefc38f1a57a28e01673434a51f70ff5aba2f04..8aeab516078ed51981595f78ffa768a4bf942b68 100644
+index 8ae48d9d51225aef1e9492188775e7831ec71673..b515aa0b5f9015800bcc5034b6e1d4964158d84a 100644
 --- a/crates/winc-config/src/config.rs
 +++ b/crates/winc-config/src/config.rs
 @@ -98,6 +98,10 @@ pub struct Config {
@@ -691,7 +690,7 @@ index 6fefc38f1a57a28e01673434a51f70ff5aba2f04..8aeab516078ed51981595f78ffa768a4
      /// 背景图片的显示方式，默认为填充。
      pub ui_background_fit: Option<BackgroundFit>,
      /// 是否用系统的标题栏（配置中的 `"titleBarStyle": "native"`）。
-@@ -1021,6 +1025,10 @@ impl Config {
+@@ -1028,6 +1032,10 @@ impl Config {
      pub const BACKGROUND_OPACITY_RANGE: std::ops::RangeInclusive<f32> = 0.0..=100.0;
      /// 背景图片不透明度的默认值（百分比）。
      pub const BACKGROUND_OPACITY: f32 = 15.0;
@@ -703,10 +702,10 @@ index 6fefc38f1a57a28e01673434a51f70ff5aba2f04..8aeab516078ed51981595f78ffa768a4
      ///
      /// 超出范围的值在读入时忽略并报告；上下限取自调参。
 diff --git a/crates/winc-config/src/config/fields.rs b/crates/winc-config/src/config/fields.rs
-index 0052a45fd349f31d8ae26baaaa543e2cf4b2ca3e..3f81ffb7288d7e3398fdcf1938eeb6e54bc9f82d 100644
+index d073d1a9cdbdbe99faeccefa26edc09b6b04ba2e..beec3b2898171d6850c6326d05ebe01b521c1db6 100644
 --- a/crates/winc-config/src/config/fields.rs
 +++ b/crates/winc-config/src/config/fields.rs
-@@ -254,6 +254,26 @@ const UI: &[Field] = &[
+@@ -255,6 +255,26 @@ const UI: &[Field] = &[
          },
          write: |config| config.ui_background_opacity.map(number),
      },
@@ -734,7 +733,7 @@ index 0052a45fd349f31d8ae26baaaa543e2cf4b2ca3e..3f81ffb7288d7e3398fdcf1938eeb6e5
          key: "backgroundFit",
          hint: Hint::String,
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index d77ca62626e9baf0fa2910b68683ada40fcca5b5..501d0f7f0f8ef9991a5194c95b13e43250793187 100644
+index f6a769067d26854ae520d3dcb407f3c489aacdaa..5f5016eeb93fec263181751f99195b2af5c4bb3a 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
 @@ -233,6 +233,10 @@ settings-close-tab-on-double-click = Double-Click to Close Tabs
@@ -749,7 +748,7 @@ index d77ca62626e9baf0fa2910b68683ada40fcca5b5..501d0f7f0f8ef9991a5194c95b13e432
  settings-background-fit = Fit
  settings-background-fit-fill = Fill
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index 4136c70fc1ab37c0285fa4261eb6370c31fa784f..f7629b1137d9dbaf8fd408bc5816a4f452b8537a 100644
+index 443fa03a4ba98d8b49e3f86a64f79a0ed756cd62..eecf2265097da8f9b6d2206e3259aa4547de9cae 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
 @@ -233,6 +233,10 @@ settings-close-tab-on-double-click = 双击关闭标签页
@@ -764,10 +763,10 @@ index 4136c70fc1ab37c0285fa4261eb6370c31fa784f..f7629b1137d9dbaf8fd408bc5816a4f4
  settings-background-fit = 显示方式
  settings-background-fit-fill = 填充
 diff --git a/crates/winc-layout/src/settings.rs b/crates/winc-layout/src/settings.rs
-index f96e69bc3ac567951f8c9534704eaf0ce9d12102..6792604df45cbb844e84af6bd8621ce03ac6640b 100644
+index d7593a972d7c34c7c142ca05e5a2e11904df4c70..3fb9fa24599c9547fa7df4aa8294612b034627fe 100644
 --- a/crates/winc-layout/src/settings.rs
 +++ b/crates/winc-layout/src/settings.rs
-@@ -208,6 +208,10 @@ pub enum Setting {
+@@ -209,6 +209,10 @@ pub enum Setting {
      BackgroundFit,
      /// 背景图片的不透明度（`ui.backgroundOpacity`）。
      BackgroundOpacity,
@@ -779,7 +778,7 @@ index f96e69bc3ac567951f8c9534704eaf0ce9d12102..6792604df45cbb844e84af6bd8621ce0
      CompactFolders,
      /// 文件树的排序方式（`tree.sortOrder`）。
 diff --git a/crates/winc-layout/src/settings/controls.rs b/crates/winc-layout/src/settings/controls.rs
-index 722033fa5726aa3d4fbb2f55a8f5054703b4885a..f0846f4983fe3df78d953b9eef3795ff023eb072 100644
+index 02f7801b448b99cfdbe994f2ab2aedd67ffc3b44..72fbc2b78ffae5bf4b95946964e7dbfce236a680 100644
 --- a/crates/winc-layout/src/settings/controls.rs
 +++ b/crates/winc-layout/src/settings/controls.rs
 @@ -3,6 +3,21 @@
@@ -813,7 +812,7 @@ index 722033fa5726aa3d4fbb2f55a8f5054703b4885a..f0846f4983fe3df78d953b9eef3795ff
              | Setting::BackgroundOpacity
              | Setting::TerminalSize
              | Setting::TerminalLineHeight
-@@ -527,6 +544,7 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
+@@ -529,6 +546,7 @@ pub(super) fn control_rect(setting: Setting, row: Rect, editing: bool) -> Rect {
          }
          SettingControl::Button => (SETTINGS_BUTTON_W, SETTINGS_CONTROL_H),
          SettingControl::Switch => (SETTINGS_SWITCH_W, SETTINGS_SWITCH_H),
@@ -822,7 +821,7 @@ index 722033fa5726aa3d4fbb2f55a8f5054703b4885a..f0846f4983fe3df78d953b9eef3795ff
          // 没有名称（组标题就是名称），缩略图排满整行。
          SettingControl::ThemeList => {
 diff --git a/crates/winc-layout/src/settings/descriptions.rs b/crates/winc-layout/src/settings/descriptions.rs
-index fe9326754a2506d29d68a56c12ec53a488cd7f4b..d66d0defe69fc81eff7c28585b37d4c9bc24fdfa 100644
+index 0276da7dbde400eba6de7eab450a2e49fec77336..c23e22e379e7f8e71a5d5c8735d64e5c935fc885 100644
 --- a/crates/winc-layout/src/settings/descriptions.rs
 +++ b/crates/winc-layout/src/settings/descriptions.rs
 @@ -109,6 +109,8 @@ impl Setting {
@@ -835,7 +834,7 @@ index fe9326754a2506d29d68a56c12ec53a488cd7f4b..d66d0defe69fc81eff7c28585b37d4c9
              Setting::RemoteImages => Some(t!("settings-remote-images-desc")),
              Setting::CursorStyle => Some(t!("settings-cursor-style-desc")),
 diff --git a/crates/winc-layout/src/settings/names.rs b/crates/winc-layout/src/settings/names.rs
-index f384f461908285085b619e5743aa4918ed0f0447..b80722b277bdecc353f711910357b996123d2131 100644
+index 369511cd4b6fb6240b570f8f46bcb113af6117b8..40c34ee7bd731d2755ca0512232c601fdd4114a9 100644
 --- a/crates/winc-layout/src/settings/names.rs
 +++ b/crates/winc-layout/src/settings/names.rs
 @@ -95,6 +95,8 @@ impl Setting {
@@ -847,7 +846,7 @@ index f384f461908285085b619e5743aa4918ed0f0447..b80722b277bdecc353f711910357b996
              S::BackgroundOpacity => "ui.backgroundOpacity",
              S::CompactFolders => "tree.compactFolders",
              S::TreeSortOrder => "tree.sortOrder",
-@@ -346,6 +348,8 @@ impl Setting {
+@@ -348,6 +350,8 @@ impl Setting {
              Setting::SmoothScrolling => t!("settings-smooth-scrolling"),
              Setting::BackgroundImage => t!("settings-background-image"),
              Setting::BackgroundFit => t!("settings-background-fit"),
@@ -857,7 +856,7 @@ index f384f461908285085b619e5743aa4918ed0f0447..b80722b277bdecc353f711910357b996
              Setting::Outline => t!("settings-outline"),
              Setting::OutlinePosition => t!("settings-outline-position"),
 diff --git a/crates/winc-layout/src/settings/pages.rs b/crates/winc-layout/src/settings/pages.rs
-index 620eb1303df5025aa5b27f45249ea67768e407e8..dd0dfea62bba28da58ef0505b15d35284cee98ba 100644
+index cc23be4d55dd70d440fedeaa77cd24a0512e18c8..349b1ca57133b6d3b463cfec89533c69fb239893 100644
 --- a/crates/winc-layout/src/settings/pages.rs
 +++ b/crates/winc-layout/src/settings/pages.rs
 @@ -217,7 +217,13 @@ impl SettingsPage {
@@ -875,7 +874,7 @@ index 620eb1303df5025aa5b27f45249ea67768e407e8..dd0dfea62bba28da58ef0505b15d3528
                      ),
                  ]
              }
-@@ -678,6 +684,8 @@ impl Setting {
+@@ -679,6 +685,8 @@ impl Setting {
              }
              S::BackgroundImage
              | S::BackgroundFit

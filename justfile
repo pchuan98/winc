@@ -7,9 +7,9 @@ _default:
 run:
     python scripts/run.py
 
-# Build the Windows x64 release and create a Siph package
-pack:
-    python scripts/pack.py
+# Build the Windows x64 Siph package, optionally overriding its version
+pack version="":
+    python scripts/pack.py "{{version}}"
 
 # Package each local plugin as a versioned ZIP
 pack-plugins:

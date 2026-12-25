@@ -1,12 +1,16 @@
 """Build one Windows x64 Siph package from the current source."""
+import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import ZipFile
+from pack_plugins import package_plugins
 from workspace import patched_source, root, target_dir
 
 output = root / "dist/windows/winc.siph"
@@ -32,23 +36,38 @@ def copy_conpty(stage):
             (stage / Path(entry).name).write_bytes(archive.read(entry))
 
 
-def pack(stage, source):
+def manifest_hashes(folder):
+    return {p.parent.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(folder.glob("*/plugin.json"))}
+
+
+def pack(stage, source, version, manifests):
     release = target_dir / "release"
     for name in ("winc.exe", "winc-pty.exe"):
         shutil.copyfile(release / name, stage / name)
+    # Siph hard-links native entries into its bin directory. Use the upstream
+    # launcher so the detached window finds the PTY and plugins beside winc.exe.
+    (stage / "bin").mkdir()
+    shutil.copyfile(source / "release/windows/winc.cmd", stage / "bin/winc.cmd")
+    for plugin_id, archive in package_plugins(release / "winc.exe", stage / "archives"):
+        with ZipFile(archive) as plugin:
+            plugin.extractall(stage / "bundled-plugins" / plugin_id)
+    if manifest_hashes(stage / "bundled-plugins") != manifests:
+        raise SystemExit("Bundled manifests changed during the build. Run just pack again.")
     copy_conpty(stage)
     for name in ("LICENSE", "NOTICE", "crates/winc-app/assets/winc.ico"):
         shutil.copy(source / name, stage)
-    version = (source / "VERSION").read_text().strip()
     (stage / "siph.toml").write_text(f"""[package]
 name = "winc"
-version = "{version}"
+version = {json.dumps(version)}
 
 [build]
-include = ["winc.exe", "winc-pty.exe", "conpty.dll", "OpenConsole.exe", "winc.ico", "LICENSE", "NOTICE"]
+include = ["bin/winc.cmd", "winc.exe", "winc-pty.exe", "conpty.dll", "OpenConsole.exe",
+           "winc.ico", "LICENSE", "NOTICE", "bundled-plugins"]
 
 [commands.winc]
-entry = "winc.exe"
+entry = "bin/winc.cmd"
+runtime = "cmd"
 """, encoding="utf-8")
     subprocess.run(["siph", "pack", "--target", target, output.name], cwd=stage, check=True)
 
@@ -68,11 +87,24 @@ entry = "winc.exe"
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("version", nargs="?", help="Siph package version (defaults to winc/VERSION)")
+    args = parser.parse_args()
+    if args.version and not re.fullmatch(
+        r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
+        r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+        r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+        args.version,
+    ):
+        parser.error("Expected a package version such as 0.3.1031 or 0.3.1031-rc.1")
     source = patched_source()
+    version = args.version or (source / "VERSION").read_text(encoding="utf-8").strip()
     if "host: x86_64-pc-windows-" not in subprocess.check_output(["rustc", "-vV"], cwd=source, text=True):
         raise SystemExit("Expected a Windows x64 Rust toolchain")
+    manifests = manifest_hashes(root / "plugins")
+    env = dict(os.environ, WINC_BUNDLED_MANIFESTS=",".join(manifests.values()))
     subprocess.run(["cargo", "build", "--release", "--locked", "-p", "winc", "-p", "winc-pty"],
-                   cwd=source, check=True)
+                   cwd=source, env=env, check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as tmp:
-        pack(Path(tmp), source)
+        pack(Path(tmp), source, version, manifests)

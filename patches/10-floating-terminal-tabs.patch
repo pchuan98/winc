@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/input/mouse/click.rs b/crates/winc-app/src/app/input/mouse/click.rs
-index 4d899cc2d89054c71092a2eb7c8cd7159631aa4e..f9b2aadba5a7a6a193e79e47987df76c42088638 100644
+index fd62c3f14c60805dd6bcc7e41717d1a60ab43618..c510746d56be87eeb1f91c887094cd495ce016ae 100644
 --- a/crates/winc-app/src/app/input/mouse/click.rs
 +++ b/crates/winc-app/src/app/input/mouse/click.rs
-@@ -904,6 +904,17 @@ impl App {
+@@ -932,6 +932,17 @@ impl App {
              }
              Target::TerminalHeader(hit) => {
                  use crate::app::terminal::HeaderHit;
@@ -17,14 +17,14 @@ index 4d899cc2d89054c71092a2eb7c8cd7159631aa4e..f9b2aadba5a7a6a193e79e47987df76c
 +                    }
 +                    return;
 +                }
-                 if matches!(hit, HeaderHit::Tab(_) | HeaderHit::New)
-                     && self.aux_tab_group(self.terminal.group_at)
-                 {
+                 let terminal_focus = !matches!(
+                     hit,
+                     HeaderHit::AuxTab(_)
 diff --git a/crates/winc-app/src/app/input/mouse/target.rs b/crates/winc-app/src/app/input/mouse/target.rs
-index 3ab9538d52e56486100bdb8e49ae6707e048463e..c934a1883369424d5c054b481a4d9db6c12211df 100644
+index 1146ba667748db87a07240bfddf1ec3a81f90f1a..7d8266e66d2b711ccc99a2956cdddce3b28dd7da 100644
 --- a/crates/winc-app/src/app/input/mouse/target.rs
 +++ b/crates/winc-app/src/app/input/mouse/target.rs
-@@ -464,6 +464,10 @@ impl App {
+@@ -473,6 +473,10 @@ impl App {
              return Target::Blocked;
          }
          if !self.overlays.picker.open && self.floating_rect().is_some_and(|r| r.contains(x, y)) {
@@ -157,10 +157,10 @@ index 9303ac515c8da239c7f17b9a7b79a995e3897a9d..9d430a704c49ef470694b7bef20913e9
                  if let Some((plugin, page)) =
                      id.strip_prefix("page:").and_then(|s| s.rsplit_once('.'))
 diff --git a/crates/winc-app/src/app/scroll/target.rs b/crates/winc-app/src/app/scroll/target.rs
-index bf77e21a0474fe660475251c79cbb2d50acda0b2..28e289d583a69d6e594d1150163344e5cfffe777 100644
+index 96b575df998bd524a0aa3fd9c94b9d3934aa8de8..09ff9818afa06868e515b26bcb125d70f05afd35 100644
 --- a/crates/winc-app/src/app/scroll/target.rs
 +++ b/crates/winc-app/src/app/scroll/target.rs
-@@ -137,6 +137,9 @@ impl App {
+@@ -144,6 +144,9 @@ impl App {
              && !self.settings.open
              && self.floating_rect().is_some_and(|r| r.contains(x, y))
          {
@@ -340,10 +340,10 @@ index b9da853fad71b4be651e1eaf829af23e5f83faa7..4e2a8b3b08afb239a6e6c01638d4af6a
 +    delete_for_test(&dir).unwrap();
 +}
 diff --git a/crates/winc-app/src/app/terminal.rs b/crates/winc-app/src/app/terminal.rs
-index 6dfb01813b8aba9d46c7961ee71fa8d186c68bd1..40de88f350561c8b45991cca0b2e675ca4cec031 100644
+index 45feb29f8f4fee977225ad731fad789f58ca81af..d0ff546449b6199f47f0ccecf3fc83bf97706565 100644
 --- a/crates/winc-app/src/app/terminal.rs
 +++ b/crates/winc-app/src/app/terminal.rs
-@@ -799,14 +799,18 @@ impl App {
+@@ -844,14 +844,18 @@ impl App {
          if self.terminal.crashed {
              self.restart_terminal_tab();
          }
@@ -365,7 +365,7 @@ index 6dfb01813b8aba9d46c7961ee71fa8d186c68bd1..40de88f350561c8b45991cca0b2e675c
              let dock = self.terminal.group_dock(self.terminal.group_at);
              self.reveal_terminal_dock(dock);
              self.set_dock_open(dock, true);
-@@ -901,6 +905,14 @@ impl App {
+@@ -946,6 +950,14 @@ impl App {
  
      /// 确认框上确认了关掉终端 `id`；`whole` 为真时连同它所在的整个标签。
      pub(crate) fn confirmed_terminal_close(&mut self, id: u16, whole: bool) {
@@ -380,7 +380,7 @@ index 6dfb01813b8aba9d46c7961ee71fa8d186c68bd1..40de88f350561c8b45991cca0b2e675c
          let Some(at) = self.terminal.group_of(id) else {
              return;
          };
-@@ -1127,7 +1139,7 @@ impl App {
+@@ -1166,7 +1178,7 @@ impl App {
          let other = t.dock_visible(Dock::Other);
          if let Some(client) = &t.client {
              for (at, group) in t.groups.iter_mut().enumerate() {
@@ -390,7 +390,7 @@ index 6dfb01813b8aba9d46c7961ee71fa8d186c68bd1..40de88f350561c8b45991cca0b2e675c
                  } else if group.dock == Dock::Other {
                      other
 diff --git a/crates/winc-app/src/app/terminal/area.rs b/crates/winc-app/src/app/terminal/area.rs
-index 51754f0434571b8c1d800b42e0eada8d0c8384c6..aa4469bb8437f3557b1f167a699a5d5bf5805a39 100644
+index 802941d38c13d9837df33e3925b0c2746c454122..dc8eb19028791165232497dec6ac0b52d3ba7ccd 100644
 --- a/crates/winc-app/src/app/terminal/area.rs
 +++ b/crates/winc-app/src/app/terminal/area.rs
 @@ -85,6 +85,9 @@ impl App {
@@ -404,7 +404,7 @@ index 51754f0434571b8c1d800b42e0eada8d0c8384c6..aa4469bb8437f3557b1f167a699a5d5b
                  active == Some(document)
                      || self
 diff --git a/crates/winc-app/src/app/terminal/groups.rs b/crates/winc-app/src/app/terminal/groups.rs
-index 689a3ebc1d91bf79bbbe0a570aab818f5ec8ee23..abb2a05526cd79b8fb8e829ae8187cbfbdcb1b36 100644
+index 01221f68536328ab8453bb9900c722d9061e5c48..0cd9a0f4cdd7bccd377ee352a84c17948417e73e 100644
 --- a/crates/winc-app/src/app/terminal/groups.rs
 +++ b/crates/winc-app/src/app/terminal/groups.rs
 @@ -18,6 +18,8 @@ const GROUP_MIN: f32 = 160.0;
@@ -481,7 +481,7 @@ index 689a3ebc1d91bf79bbbe0a570aab818f5ec8ee23..abb2a05526cd79b8fb8e829ae8187cbf
              && self.groups[0].dock == Dock::Primary
          {
              self.groups.clear();
-@@ -400,7 +416,7 @@ impl App {
+@@ -436,7 +452,7 @@ impl App {
          if !self.terminal.group_shown(at) {
              return false;
          }
@@ -490,7 +490,7 @@ index 689a3ebc1d91bf79bbbe0a570aab818f5ec8ee23..abb2a05526cd79b8fb8e829ae8187cbf
              return true;
          }
          let card = self.terminal_dock_card(self.terminal.group_dock(at));
-@@ -427,6 +443,12 @@ impl App {
+@@ -463,6 +479,12 @@ impl App {
  
      /// 当前终端的卡片：停靠栏使用面板的位置，编辑器终端使用所在窗格的位置。
      pub(crate) fn terminal_group_card_in(&self, card: Rect) -> Rect {
@@ -503,7 +503,7 @@ index 689a3ebc1d91bf79bbbe0a570aab818f5ec8ee23..abb2a05526cd79b8fb8e829ae8187cbf
          if let Some(document) = self.terminal.editor_document() {
              return self.editor_terminal_card(document);
          }
-@@ -442,6 +464,13 @@ impl App {
+@@ -478,6 +500,13 @@ impl App {
  
      /// 鼠标所在的可见终端栏：面板标签栏也算，编辑器终端只包含内容区。
      pub(crate) fn terminal_group_at(&self, x: f32, y: f32) -> Option<usize> {
@@ -518,7 +518,7 @@ index 689a3ebc1d91bf79bbbe0a570aab818f5ec8ee23..abb2a05526cd79b8fb8e829ae8187cbf
              return None;
          }
 diff --git a/crates/winc-app/src/app/terminal/helper.rs b/crates/winc-app/src/app/terminal/helper.rs
-index 1e18ee30708b20130e0e361268a56851211cc449..b978577c7958cd773e2f53534788201c4cca262e 100644
+index b50165d6b3ca0a2feef7707c0fa3dca483957787..bca84fd7d6bc4d8d9453c9b3a416df1952ce5acf 100644
 --- a/crates/winc-app/src/app/terminal/helper.rs
 +++ b/crates/winc-app/src/app/terminal/helper.rs
 @@ -26,7 +26,7 @@ impl App {
@@ -530,16 +530,24 @@ index 1e18ee30708b20130e0e361268a56851211cc449..b978577c7958cd773e2f53534788201c
              return None;
          }
          self.vertical_list_in(card)
-@@ -532,7 +532,7 @@ impl App {
-                 .iter()
-                 .any(|group| group.editor.is_some())
-                 || self.terminal.want_editor.iter().any(Option::is_some));
--        if !shown && !editor_waiting {
-+        if !shown && !editor_waiting && self.terminal.run_queue.is_empty() {
+@@ -574,7 +574,15 @@ impl App {
+                 || self.terminal.want_editor.iter().any(Option::is_some))
+             || rerun_in_editor;
+         // 不抢占面板的插件终端在面板收起时也要建标签。
+-        let hidden_waiting = self.terminal.run_queue.iter().any(|start| start.quiet);
++        let hidden_waiting = self.terminal.run_queue.iter().any(|start| {
++            start.quiet
++                || start.entry.plugin.as_ref().is_some_and(|cmd| {
++                    self.terminal
++                        .groups
++                        .iter()
++                        .any(|g| g.floating.as_ref() == Some(&cmd.id))
++                })
++        });
+         if !shown && !editor_waiting && !hidden_waiting {
              return;
          }
-         // 临时换进了别的栏：标签要建在正在用的一栏里，换回来以后再排。
-@@ -745,13 +745,23 @@ impl App {
+@@ -797,17 +805,24 @@ impl App {
          }
          let mut replaced = Vec::new();
          if t.error.is_none() {
@@ -550,6 +558,10 @@ index 1e18ee30708b20130e0e361268a56851211cc449..b978577c7958cd773e2f53534788201c
 -                .flatten()
 -                .unwrap_or((size, slack));
              for mut start in std::mem::take(&mut t.run_queue) {
+                 // 旧终端还在时在它的位置上重新运行。
+                 let old = (start.replaces).and_then(|old| Some((t.group_of(old)?, old)));
+-                let (size, slack) = old
+-                    .and_then(|(at, _)| geometry.get(at).copied().flatten())
 +                let group = start
 +                    .entry
 +                    .plugin
@@ -562,14 +574,13 @@ index 1e18ee30708b20130e0e361268a56851211cc449..b978577c7958cd773e2f53534788201c
 +                    .or_else(|| t.last_dock_group(Dock::Primary))
 +                    .unwrap_or(0);
 +                let (size, slack) = geometry
-+                    .get(group)
++                    .get(old.map_or(group, |(at, _)| at))
 +                    .copied()
 +                    .flatten()
-+                    .unwrap_or((size, slack));
+                     .unwrap_or((size, slack));
                  // 本地配置里的显式设置优先，远端配置只影响远端的命令。
                  let vars = &start.entry.config.env;
-                 if !vars.iter().any(|(key, _)| key == "SSH_AUTH_SOCK")
-@@ -1069,12 +1079,17 @@ impl App {
+@@ -1152,12 +1167,17 @@ impl App {
                      }
                  };
                  // 只是这个终端起不来（shell 不存在等）：说一声，其他标签和新开的终端不受影响。
@@ -585,10 +596,10 @@ index 1e18ee30708b20130e0e361268a56851211cc449..b978577c7958cd773e2f53534788201c
 +                        self.hide_floating();
 +                    }
                      self.tidy_terminal_groups();
-                     if self.terminal.tab_count() == 0 {
+                     if self.terminal.tab_count() == 0 && self.focus.in_terminal() {
                          self.set_focus(Focus::Editor);
 diff --git a/crates/winc-app/src/app/terminal/run.rs b/crates/winc-app/src/app/terminal/run.rs
-index a765cd23d9b6e5fc5eabc392f21c1f2778d5ea78..6ee3bd2cba7647db6ded652f0ad21f4e47a8d26d 100644
+index 70fdb2e5f6840fe5cec8f8492248977546237c4a..ad7c72eddb1721a938716b1456fb987ff04059a4 100644
 --- a/crates/winc-app/src/app/terminal/run.rs
 +++ b/crates/winc-app/src/app/terminal/run.rs
 @@ -26,7 +26,7 @@ use crate::app::debug::DebugEntry;
@@ -600,17 +611,20 @@ index a765cd23d9b6e5fc5eabc392f21c1f2778d5ea78..6ee3bd2cba7647db6ded652f0ad21f4e
  
  mod plugin;
  
-@@ -982,14 +982,51 @@ impl App {
-         };
+@@ -1024,17 +1024,54 @@ impl App {
          let banner = banner(shown, kind.unwrap_or(launch_kind(&launch, cfg!(windows))));
          let label = self.run.label(&entry);
+         let replaces = old.map(|(_, id, _)| id);
 -        self.terminal.run_queue.push(RunStart {
 -            entry,
 -            launch,
 -            env,
 -            banner,
 -            label,
--            replaces: old.map(|(_, id, _)| id),
+-            replaces,
+-            reserved: None,
+-            instance: None,
+-            quiet: false,
 +        let floating = entry.plugin.as_ref().and_then(|cmd| {
 +            self.plugin_runtime
 +                .floating
@@ -628,7 +642,10 @@ index a765cd23d9b6e5fc5eabc392f21c1f2778d5ea78..6ee3bd2cba7647db6ded652f0ad21f4e
 +                env,
 +                banner,
 +                label,
-+                replaces: old.map(|(_, id, _)| id),
++                replaces,
++                reserved: None,
++                instance: None,
++                quiet: false,
 +            });
 +        }
 +        if let Some(id) = floating {
@@ -656,13 +673,13 @@ index a765cd23d9b6e5fc5eabc392f21c1f2778d5ea78..6ee3bd2cba7647db6ded652f0ad21f4e
 +            self.request_redraw();
 +            return;
 +        }
-         self.reveal_run_panel();
+         self.reveal_run_panel(replaces, asked);
      }
  
-@@ -1186,6 +1223,27 @@ impl App {
-     /// 编号是 `id` 的运行配置标签的程序退出了：不在眼前时用标签上的小点提醒，失败时再提示一声。
-     pub(super) fn run_tab_exited(&mut self, id: u16, code: i32) {
-         self.debug_build_exited(id, code);
+@@ -1251,6 +1288,27 @@ impl App {
+         if self.code_owns_terminal(id, instance) {
+             return;
+         }
 +        if let Some(at) = self.terminal.group_of(id)
 +            && self.terminal.is_float(at)
 +        {
@@ -687,7 +704,7 @@ index a765cd23d9b6e5fc5eabc392f21c1f2778d5ea78..6ee3bd2cba7647db6ded652f0ad21f4e
          let ran = (code == 0)
              .then(|| self.terminal.by_id(id).filter(|tab| !tab.stopped))
              .flatten()
-@@ -1243,9 +1301,20 @@ impl App {
+@@ -1300,9 +1358,20 @@ impl App {
      }
  }
  
@@ -710,7 +727,7 @@ index a765cd23d9b6e5fc5eabc392f21c1f2778d5ea78..6ee3bd2cba7647db6ded652f0ad21f4e
          self.run_queue
              .iter()
 diff --git a/crates/winc-app/src/app/terminal/run/plugin.rs b/crates/winc-app/src/app/terminal/run/plugin.rs
-index 967c494bdd1ad130a15e3e803d79de60f8090c42..0072c691aefa021a1c9077034fd30d0506462dc4 100644
+index f083c20f1dcab1b98b8a10277965ca4affba3c7d..426aad6fdcfa84534f32ed9e11325e02e2598839 100644
 --- a/crates/winc-app/src/app/terminal/run/plugin.rs
 +++ b/crates/winc-app/src/app/terminal/run/plugin.rs
 @@ -28,6 +28,11 @@ use super::*;
@@ -726,10 +743,10 @@ index 967c494bdd1ad130a15e3e803d79de60f8090c42..0072c691aefa021a1c9077034fd30d05
      }
  
 diff --git a/crates/winc-app/src/view.rs b/crates/winc-app/src/view.rs
-index e3a4326ad645e833b1029fc05be00cdb8ac5bc6a..c7406d315f7d204469e5e613db20ece1cdfc0b6c 100644
+index 5b89600d8034118d66bb27c8de1a606dd0a941bc..71315eb4bfb6e6bf436723b6c5ca18b4a81d92e2 100644
 --- a/crates/winc-app/src/view.rs
 +++ b/crates/winc-app/src/view.rs
-@@ -331,9 +331,15 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
+@@ -334,9 +334,15 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
      }
      workspace::search_dialog::draw(app, frame);
      if let Some(rect) = app.floating_rect() {
@@ -748,10 +765,10 @@ index e3a4326ad645e833b1029fc05be00cdb8ac5bc6a..c7406d315f7d204469e5e613db20ece1
          }
      }
 diff --git a/crates/winc-app/src/view/terminal.rs b/crates/winc-app/src/view/terminal.rs
-index 1ece7a6b453045f182dffff9de7af3ebe4dfd235..0b4429ec6ef71e705570cc021cf6bdb39e1eb6a7 100644
+index cbbc71878bf2114c3d28f096d992ece44c47105f..44bc3c6340068d4aee25e47ea277487cc51d6bbd 100644
 --- a/crates/winc-app/src/view/terminal.rs
 +++ b/crates/winc-app/src/view/terminal.rs
-@@ -261,6 +261,92 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>) {
+@@ -252,6 +252,92 @@ fn draw_panel(app: &mut App, frame: &mut Frame<'_>) {
  }
  
  /// 在当前编辑器窗格绘制其终端，共用网格、拆分和查找；终端面板的标签栏不绘制。

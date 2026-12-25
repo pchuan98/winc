@@ -1,0 +1,36 @@
+diff --git a/crates/winc-app/src/app/terminal/helper/launch.rs b/crates/winc-app/src/app/terminal/helper/launch.rs
+index b8de3810cdc7afd771f6eeaade1347044ad4ecb1..13d06f70059a56faedd92618fd6c5b1d5268cdbf 100644
+--- a/crates/winc-app/src/app/terminal/helper/launch.rs
++++ b/crates/winc-app/src/app/terminal/helper/launch.rs
+@@ -583,8 +583,16 @@ fn read_registry_env_string(
+     if status != ERROR_SUCCESS {
+         return None;
+     }
+-    let len = (bytes as usize / 2).saturating_sub(1);
+-    Some(String::from_utf16_lossy(&buf[..len.min(buf.len())]))
++    buf.truncate(bytes as usize / 2);
++    Some(registry_string(&buf))
++}
++
++// Expanded registry strings can leave padding after the terminator. A NUL
++// inside PATH would split the environment block passed to CreateProcessW.
++#[cfg(any(windows, test))]
++fn registry_string(buf: &[u16]) -> String {
++    let end = buf.iter().position(|&unit| unit == 0).unwrap_or(buf.len());
++    String::from_utf16_lossy(&buf[..end])
+ }
+ 
+ /// 运行配置可能在登录环境就绪前就已排队，向辅助进程发送时才补上套接字。
+@@ -639,6 +647,12 @@ pub(in crate::app::terminal) fn bytes_path(bytes: &[u8]) -> PathBuf {
+ mod tests {
+     use super::merge_windows_path;
+ 
++    #[test]
++    fn registry_path_stops_at_first_terminator() {
++        let buf: Vec<_> = "C:\\工具\0\0;ignored".encode_utf16().collect();
++        assert_eq!(super::registry_string(&buf), "C:\\工具");
++    }
++
+     #[test]
+     fn merge_windows_path_appends_new_registry_entries_deduplicated() {
+         let merged = merge_windows_path(

@@ -91,7 +91,7 @@ index 8a9ab0bf4c17365d36a2d32ba92c708d53936ada..e813d18f7058e9f89f1cc77c1c02ef78
          }
          self.request_redraw();
 diff --git a/crates/winc-app/src/app/plugins/pages.rs b/crates/winc-app/src/app/plugins/pages.rs
-index 18ca35dcee5a37fc56957b9705b8117dd71c297a..8c72d84fdfa802506e84834d5aa3b1993144d66a 100644
+index f3fd9c66b319fd33d4b84db312561fc5184141ed..2f00da1c7e60c2cf8b166c93a9f580acd111a8d6 100644
 --- a/crates/winc-app/src/app/plugins/pages.rs
 +++ b/crates/winc-app/src/app/plugins/pages.rs
 @@ -27,7 +27,7 @@ pub(crate) use shown::{AnimState, MAX_SPAN_LINKS, PageView, Reveal, link_index,
@@ -153,7 +153,7 @@ index fca73505916dfd1f43bcdc6bed7db920eab7217e..3f17a472c2a857b3d093a3fd03bc97cf
      Button,
      /// 标题。
 diff --git a/crates/winc-app/src/plugin_page/flow.rs b/crates/winc-app/src/plugin_page/flow.rs
-index ebc0dec9e0321f4966907ad7b6d47370fb2ca6eb..d603d23d3a33c3f075b853dfc19b5d519ceaae28 100644
+index 26828b6f2af4efa0778affce863e9aa436c57b88..7a095e38c2f5ec2d43a13a0e5f379fd3e8222f93 100644
 --- a/crates/winc-app/src/plugin_page/flow.rs
 +++ b/crates/winc-app/src/plugin_page/flow.rs
 @@ -31,6 +31,7 @@ const HEAD_GAP: f32 = 4.0;
@@ -172,7 +172,7 @@ index ebc0dec9e0321f4966907ad7b6d47370fb2ca6eb..d603d23d3a33c3f075b853dfc19b5d51
          (Gap::Button, Gap::Button) => 8.0,
          (_, Gap::Heading) => 20.0,
          (Gap::Heading, _) => 8.0,
-@@ -574,13 +576,14 @@ impl Flow<'_> {
+@@ -581,13 +583,14 @@ impl Flow<'_> {
                  let h = 2.0 * pad + runs.len() as f32 * code_line(size);
                  (RowKind::Code(runs), h, width)
              }
@@ -189,7 +189,7 @@ index ebc0dec9e0321f4966907ad7b6d47370fb2ca6eb..d603d23d3a33c3f075b853dfc19b5d51
                      return 0.0;
                  };
                  let h = lines.len() as f32 * text_h;
-@@ -591,8 +594,17 @@ impl Flow<'_> {
+@@ -598,8 +601,17 @@ impl Flow<'_> {
                      LinkTarget::Url(_) => Arc::from(link_key(node.scope(path), 0)),
                      LinkTarget::Click(id) => id.clone(),
                  };
@@ -210,7 +210,7 @@ index ebc0dec9e0321f4966907ad7b6d47370fb2ca6eb..d603d23d3a33c3f075b853dfc19b5d51
              NodeKind::List { items, ordered } => {
                  let Some(row) = self.list(node, items, *ordered, width) else {
 diff --git a/crates/winc-app/src/view/plugin_page.rs b/crates/winc-app/src/view/plugin_page.rs
-index dd21e0971b1e3d6e2789e7b9a71d92e254defa9a..9b33a191085cfb9670c928b72ab3ca58d6ec856f 100644
+index ec9a055491bb77d325b925fbcc25f487fc48a894..ef112c314d3fae251be88939e095cb2ea0e1fe47 100644
 --- a/crates/winc-app/src/view/plugin_page.rs
 +++ b/crates/winc-app/src/view/plugin_page.rs
 @@ -973,7 +973,79 @@ fn draw_row(
@@ -269,7 +269,7 @@ index dd21e0971b1e3d6e2789e7b9a71d92e254defa9a..9b33a191085cfb9670c928b72ab3ca58
 +                } else {
 +                    tree.icon
 +                };
-+                draw_file_icon(frame, p, (left + 1.5, cy), name, clip);
++                draw_file_icon(frame, app, (left + 1.5, cy), name, clip);
 +            }
 +            left += 21.0;
 +            let label = ellipsize(frame, text, size, (rect.right() - left - 8.0).max(0.0));

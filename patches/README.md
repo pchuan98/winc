@@ -18,6 +18,8 @@ filenames and contents. A failure reports the first conflicting patch.
 | 09-floating-pages | Manage floating page layout, input, dismissal and focus. |
 | 10-floating-terminal-tabs | Add isolated terminal groups, native shells and tab controls. |
 | 11-floating-plugin-settings | Edit dimensions, limits and opacity in plugin details. |
+| 12-bundled-plugins | Enable packaged built-ins by default. Prefer development checkouts, then the newest compatible version, with ties going to built-ins. |
+| 13-windows-terminal-path | Stop at the first UTF-16 terminator when reading registry PATH values for Windows terminals. |
 
 Later patches can depend on earlier ones. In particular, the floating page host
 uses the opacity and shortcut changes, and the terminal builds on that host.
@@ -36,7 +38,7 @@ changes. Replace the example filename with the next number and a specific name.
 
 ```sh
 git diff --check
-git diff --binary --full-index --no-renames --src-prefix=a/ --dst-prefix=b/ --output=../../patches/12-example.patch
+git diff --binary --full-index --no-renames --src-prefix=a/ --dst-prefix=b/ --output=../../patches/14-example.patch
 ```
 
 For an existing feature, edit its patch and rerun the Python command to check

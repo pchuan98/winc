@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/plugins.rs b/crates/winc-app/src/app/plugins.rs
-index 1d97fb505bafad86fd50440078b57d076b668658..58f466f13ea2df820d8752860a10b3197027c205 100644
+index 566573a6b0133725b218ab34867b3fba5ede9e53..1b6c761fc88e77de956241f4ebf564e3f6399ba3 100644
 --- a/crates/winc-app/src/app/plugins.rs
 +++ b/crates/winc-app/src/app/plugins.rs
-@@ -1107,13 +1107,14 @@ impl App {
+@@ -1109,13 +1109,14 @@ impl App {
                  }
                  if plugin.owns_values() {
                      let saved = self.config.plugins_settings.get(&manifest.id);
@@ -25,7 +25,7 @@ index 1d97fb505bafad86fd50440078b57d076b668658..58f466f13ea2df820d8752860a10b319
                  page.description.clone_from(&manifest.description);
                  if !manifest.description.is_empty() {
 diff --git a/crates/winc-app/src/app/plugins/settings.rs b/crates/winc-app/src/app/plugins/settings.rs
-index 234f7b6a4396d5917d9a204ad3f437a3b7bf424f..d9f4cb42d86816a07b848af78bef645b658a5bfa 100644
+index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0925dd662 100644
 --- a/crates/winc-app/src/app/plugins/settings.rs
 +++ b/crates/winc-app/src/app/plugins/settings.rs
 @@ -1,5 +1,6 @@
@@ -43,7 +43,7 @@ index 234f7b6a4396d5917d9a204ad3f437a3b7bf424f..d9f4cb42d86816a07b848af78bef645b
                              .collect()
                      })
              })
-@@ -183,10 +185,11 @@ impl App {
+@@ -187,10 +189,11 @@ impl App {
  
      /// 返回设置项是否可编辑。
      pub(crate) fn plugin_value_editable(&self, row: Setting) -> bool {
@@ -59,7 +59,7 @@ index 234f7b6a4396d5917d9a204ad3f437a3b7bf424f..d9f4cb42d86816a07b848af78bef645b
      }
  
      /// 返回机密设置行 `row` 的状态，不是机密设置时返回 `None`。
-@@ -219,6 +222,9 @@ impl App {
+@@ -223,6 +226,9 @@ impl App {
      }
  
      pub(in crate::app) fn plugin_value_changed(&self, row: Setting) -> bool {
@@ -69,7 +69,7 @@ index 234f7b6a4396d5917d9a204ad3f437a3b7bf424f..d9f4cb42d86816a07b848af78bef645b
          self.plugin_setting(row).is_some_and(|(id, setting)| {
              if setting.is_secret() {
                  return self.plugin_secret_state(id, &setting.key) == SecretState::Set;
-@@ -234,6 +240,14 @@ impl App {
+@@ -238,6 +244,14 @@ impl App {
  
      pub(in crate::app) fn reset_plugin_value(&mut self, row: Setting) {
          self.settings_cancel_field();
@@ -84,7 +84,7 @@ index 234f7b6a4396d5917d9a204ad3f437a3b7bf424f..d9f4cb42d86816a07b848af78bef645b
          let Some((id, setting)) = self.plugin_setting(row) else {
              return;
          };
-@@ -277,18 +291,22 @@ impl App {
+@@ -281,18 +295,22 @@ impl App {
              .filter(|setting| setting.is_secret())
              .map(|setting| setting.key.clone())
              .collect();
@@ -109,7 +109,7 @@ index 234f7b6a4396d5917d9a204ad3f437a3b7bf424f..d9f4cb42d86816a07b848af78bef645b
          if setting == Setting::GithubToken {
              return Some(self.github_token_text());
          }
-@@ -481,6 +499,13 @@ impl App {
+@@ -485,6 +503,13 @@ impl App {
      }
  
      pub(in crate::app) fn commit_plugin_field(&mut self, row: Setting) {
@@ -368,7 +368,7 @@ index 4e2a8b3b08afb239a6e6c01638d4af6a3f6242e9..ae7514e0a9c5cda6cbefd3ba9869bf0a
      let group = app.terminal.group_at;
      assert!(app.terminal.is_float(group));
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index 501d0f7f0f8ef9991a5194c95b13e43250793187..4fc3a278e80c306236507f3c6ea07bb82295005a 100644
+index 5f5016eeb93fec263181751f99195b2af5c4bb3a..7321507b2789bba812a3427e28ea5921b62775e5 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
 @@ -233,6 +233,14 @@ settings-close-tab-on-double-click = Double-Click to Close Tabs
@@ -387,7 +387,7 @@ index 501d0f7f0f8ef9991a5194c95b13e43250793187..4fc3a278e80c306236507f3c6ea07bb8
  settings-floating-opacity = Plugin overlay opacity
  settings-window-opacity-desc = Windows with custom title bars. Text and icons stay sharp.
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index f7629b1137d9dbaf8fd408bc5816a4f452b8537a..f1f4fe01f84b80661b49b2530c4cf9363473250c 100644
+index eecf2265097da8f9b6d2206e3259aa4547de9cae..1262d85efbeb56cdcbeb499ffecd1063a75c996a 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
 @@ -233,6 +233,14 @@ settings-close-tab-on-double-click = 双击关闭标签页
