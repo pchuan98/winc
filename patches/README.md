@@ -16,7 +16,7 @@ filenames and contents. A failure reports the first conflicting patch.
 | 07-plugin-keybinding-config | Parse priority and floating bindings and user overrides. |
 | 08-shortcut-priority | Route eligible shortcuts before terminal input and resolve conflicts. |
 | 09-floating-pages | Manage floating page layout, input, dismissal and focus. |
-| 10-floating-terminal-tabs | Add isolated terminal groups, native shells and tab controls. |
+| 10-floating-terminal-tabs | Provide a floating terminal without a tab bar. Alt+1 through Alt+9 start or select independent numbered sessions. |
 | 11-floating-plugin-settings | Edit dimensions, limits and opacity in plugin details. |
 | 12-bundled-plugins | Enable packaged built-ins by default. Prefer development checkouts, then the newest compatible version, with ties going to built-ins. |
 | 13-windows-terminal-path | Stop at the first UTF-16 terminator when reading registry PATH values for Windows terminals. |

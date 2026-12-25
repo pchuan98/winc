@@ -28,4 +28,13 @@ if not os.path.lexists(link):
 if not link.is_dir() or not link.samefile(data):
     raise SystemExit(f"Unexpected Winc data directory: {link}")
 
-subprocess.run([bin_dir / "winc.exe"], cwd=root, stdout=sys.stdout, stderr=sys.stderr, check=True)
+# Keep Codex's non-interactive output settings out of the GUI's child shells.
+env = os.environ.copy()
+if env.get("CODEX_CI") == "1" and env.get("TERM") == "dumb":
+    if env.get("NO_COLOR") == "1":
+        env.pop("NO_COLOR")
+    env.pop("TERM")
+    if not env.get("COLORTERM"):
+        env.pop("COLORTERM", None)
+
+subprocess.run([bin_dir / "winc.exe"], cwd=root, env=env, stdout=sys.stdout, stderr=sys.stderr, check=True)

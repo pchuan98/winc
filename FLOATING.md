@@ -17,7 +17,9 @@ Modals take precedence. Explicit user priority bindings precede hide, plugin bin
 
 ## Acceptance
 
-Terminal Float uses 70% of the window and receives Escape. Ctrl+J toggles the entire tab group. With `nativeShell: true`, both the initial tab and + use the configured interactive shell and its integration. Switching tabs preserves the other processes. The last tab closes the overlay. In a .NET workspace Ctrl+B opens a native solution browser from that terminal. Choosing a file dismisses the browser, opens the file, and leaves the terminal hidden with its session intact. In a different workspace Ctrl+B operates the native sidebar. The project browser uses the existing JSON-RPC host and native page controls. No external GUI or new window is needed.
+Terminal Float uses 70% of the window and receives Escape. Ctrl+J toggles the overlay without a tab bar. While visible, Alt+1 through Alt+9 start or select a numbered session. Each number stays fixed until that shell exits. With `nativeShell: true`, every session uses the configured interactive shell and its integration. Exiting the last session closes the overlay.
+
+In a .NET workspace Ctrl+B opens a native solution browser from that terminal. Choosing a file dismisses the browser, opens the file, and leaves the terminal hidden with its session intact. In a different workspace Ctrl+B operates the native sidebar. The project browser uses the existing JSON-RPC host and native page controls. No external GUI or new window is needed.
 
 ## Configuration
 

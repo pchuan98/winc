@@ -5,7 +5,7 @@
   "name": "Terminal Float",
   "version": "0.1.0",
   "winc": ">=0.3.1030",
-  "description": "Toggle a floating PowerShell terminal with Ctrl+J. Use + for another shell.",
+  "description": "Toggle the floating terminal with Ctrl+J. Use Alt+1 through Alt+9 to start or switch sessions.",
   "permissions": [{"kind":"process","command":"pwsh"}],
   "contributes": {
     "commands": [
