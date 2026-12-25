@@ -1,0 +1,1842 @@
+diff --git a/crates/winc-app/src/app/lifecycle/appearance.rs b/crates/winc-app/src/app/lifecycle/appearance.rs
+index b16a445dae7ab0c0aac6bbec3201dea1aaa32f31..c5c0cc39f66ca65fe0ad59956f91d436b7b43bc0 100644
+--- a/crates/winc-app/src/app/lifecycle/appearance.rs
++++ b/crates/winc-app/src/app/lifecycle/appearance.rs
+@@ -374,6 +374,12 @@ pub(crate) fn font_set(config: &Config) -> FontSet {
+     let prose = fonts.add(FontStack::proportional(configured_fonts(
+         &config.markdown_font,
+     )));
++    if config.markdown_code_font.is_some() {
++        let code = fonts.add(FontStack::monospaced(configured_fonts(
++            &config.markdown_code_font,
++        )));
++        debug_assert_eq!(code, winc_theme::MARKDOWN_CODE_FONT);
++    }
+     debug_assert_eq!((terminal, prose), (TERMINAL_FONT, PROSE_FONT));
+     fonts
+ }
+diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
+index c2f852440d5c7b88d6c558d00eddbdcfef229548..782fc8e22f63b843aee35009196e14cbaff04870 100644
+--- a/crates/winc-app/src/app/lifecycle/events.rs
++++ b/crates/winc-app/src/app/lifecycle/events.rs
+@@ -224,6 +224,7 @@ impl ApplicationHandler<UserEvent> for App {
+                 !terminal.is_empty(),
+             ),
+             ("markdown.font", &self.config.markdown_font, true),
++            ("markdown.code.font", &self.config.markdown_code_font, true),
+         ]
+         .into_iter()
+         .filter(|&(_, _, own)| own)
+diff --git a/crates/winc-app/src/app/preview/markdown/laid.rs b/crates/winc-app/src/app/preview/markdown/laid.rs
+index 2372f53ba017c7cf122aaf31fd218c84f2a2ea13..b3106735e81ff6dacb9e69a51e9b2d9192c2b8c4 100644
+--- a/crates/winc-app/src/app/preview/markdown/laid.rs
++++ b/crates/winc-app/src/app/preview/markdown/laid.rs
+@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
+ use std::sync::Arc;
+ 
+ use cpui_render::{Color, Frame, Rect};
+-use winc_typeset::{Item, LaidBlock, Span, margins};
++use winc_typeset::{Item, LaidBlock, Span};
+ 
+ pub(crate) use winc_typeset::{DETAILS, Memo};
+ 
+@@ -156,6 +156,7 @@ pub(crate) type Point = (f32, f32, f32);
+ /// 决定排版结果的外部条件：任何一项变了都要整份重排。
+ #[derive(Debug, Clone, Copy, PartialEq)]
+ pub(crate) struct Key {
++    pub(crate) typography: winc_typeset::Typography,
+     /// 正文宽度（逻辑像素，已减去两侧留白）。
+     pub(crate) width: f32,
+     /// 正文字号（逻辑像素）。
+@@ -548,7 +549,7 @@ pub(crate) fn lay_out(
+                 stale[i] = true;
+             }
+             // 沿用的结果已经释放了要画的项，而这一块在需要保留的范围内：重新排版。
+-            let (margin, _) = margins(block, key.base, false);
++            let (margin, _) = key.typography.margins(block, key.base, false);
+             let top = y + below.map_or(0.0, |below: f32| below.max(margin));
+             let wanted = |laid: &LaidBlock| {
+                 let needed = near
+@@ -578,7 +579,7 @@ pub(crate) fn lay_out(
+             };
+             starts.push(chars);
+             chars += laid.chars;
+-            let (margin_top, margin_bottom) = margins(block, key.base, false);
++            let (margin_top, margin_bottom) = key.typography.margins(block, key.base, false);
+             if let Some(below) = below {
+                 y += f32::max(below, margin_top);
+             }
+@@ -1477,3 +1478,43 @@ fn marks(block: &LaidBlock, muted: Color) -> Vec<(usize, &str)> {
+     }
+     marks
+ }
++
++pub(crate) fn typography(c: &winc_config::Config) -> winc_typeset::Typography {
++    let d = winc_typeset::Typography::default();
++    winc_typeset::Typography {
++        line_height: c.markdown_line_height.unwrap_or(d.line_height),
++        letter_spacing: c.markdown_letter_spacing.unwrap_or(d.letter_spacing),
++        paragraph_spacing: c.markdown_paragraph_spacing.unwrap_or(d.paragraph_spacing),
++        font_weight: c.markdown_font_weight.unwrap_or(d.font_weight),
++        heading_font_weight: c
++            .markdown_heading_font_weight
++            .unwrap_or(d.heading_font_weight),
++        heading_line_height: c
++            .markdown_heading_line_height
++            .unwrap_or(d.heading_line_height),
++        heading_before: c.markdown_heading_before.unwrap_or(d.heading_before),
++        heading_after: c.markdown_heading_after.unwrap_or(d.heading_after),
++        code_line_height: c.markdown_code_line_height.unwrap_or(d.code_line_height),
++        code_padding: c.markdown_code_padding.unwrap_or(d.code_padding),
++        inline_code_scale: c.markdown_inline_code_scale.unwrap_or(d.inline_code_scale),
++        list_indent: c.markdown_list_indent.unwrap_or(d.list_indent),
++        list_spacing: c.markdown_list_spacing.unwrap_or(d.list_spacing),
++        table_scale: c.markdown_table_scale.unwrap_or(d.table_scale),
++        table_line_height: c.markdown_table_line_height.unwrap_or(d.table_line_height),
++        table_padding: c.markdown_table_padding.unwrap_or(d.table_padding),
++        blockquote_bar_width: c
++            .markdown_blockquote_bar_width
++            .unwrap_or(d.blockquote_bar_width),
++        blockquote_indent: c.markdown_blockquote_indent.unwrap_or(d.blockquote_indent),
++        heading_divider: c.markdown_heading_divider.unwrap_or(d.heading_divider),
++        link_underline: c.markdown_link_underline.unwrap_or(d.link_underline),
++        heading_scales: c.markdown_heading_scales.unwrap_or(d.heading_scales),
++
++        code_size: c.markdown_code_size,
++        code_font: if c.markdown_code_font.is_some() {
++            winc_theme::MARKDOWN_CODE_FONT
++        } else {
++            cpui_render::FontKind::Mono
++        },
++    }
++}
+diff --git a/crates/winc-app/src/app/preview/markdown/laid/block.rs b/crates/winc-app/src/app/preview/markdown/laid/block.rs
+index a8719aa82c13872f145e943ea93f8d4d6043df0f..cc7902022857c392fa6629abfc80f15699ad924a 100644
+--- a/crates/winc-app/src/app/preview/markdown/laid/block.rs
++++ b/crates/winc-app/src/app/preview/markdown/laid/block.rs
+@@ -94,6 +94,7 @@ pub(super) fn with_cx<R>(
+         for c in [key.text, key.background] {
+             [c.r, c.g, c.b, c.a].map(f32::to_bits).hash(h);
+         }
++        key.typography.hash_into(h);
+         key.images.hash(h);
+         key.numbers.hash(h);
+     }));
+@@ -113,6 +114,7 @@ pub(super) fn with_cx<R>(
+         frame,
+         base: key.base,
+         prose: PROSE_FONT,
++        typography: key.typography,
+         token: &token,
+         surface: p.editor_bg,
+         accent: p.accent,
+diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
+index 1678ba55e788bee36f215cb6300578d9de6ac704..bb1d71a354ee1e642832ae03e14dbaf2763499b7 100644
+--- a/crates/winc-app/src/app/settings/adopt.rs
++++ b/crates/winc-app/src/app/settings/adopt.rs
+@@ -21,6 +21,7 @@ impl App {
+         let fonts = (old.editor_font != new.editor_font || old.ui_font != new.ui_font)
+             || (old.editor_size != new.editor_size || old.ui_size != new.ui_size)
+             || (old.terminal_font != new.terminal_font || old.terminal_size != new.terminal_size)
++            || old.markdown_code_font != new.markdown_code_font
+             || (old.markdown_font != new.markdown_font || old.markdown_size != new.markdown_size)
+             || (old.ui_font_weight != new.ui_font_weight
+                 || old.editor_font_weight != new.editor_font_weight
+diff --git a/crates/winc-app/src/app/settings/fonts.rs b/crates/winc-app/src/app/settings/fonts.rs
+index d4895bfa4cb1fa444fc4c0acd0f7e33235f54c1d..667c9ae4725bfd88276a599bb576f08d67f4ce2f 100644
+--- a/crates/winc-app/src/app/settings/fonts.rs
++++ b/crates/winc-app/src/app/settings/fonts.rs
+@@ -24,6 +24,7 @@ impl App {
+             Setting::UiFont,
+             Setting::TerminalFont,
+             Setting::MarkdownFont,
++            Setting::MarkdownCodeFont,
+         ];
+         fonts
+             .into_iter()
+@@ -36,6 +37,7 @@ impl App {
+         match setting {
+             Setting::UiFont => &self.config.ui_font,
+             Setting::TerminalFont => &self.config.terminal_font,
++            Setting::MarkdownCodeFont => &self.config.markdown_code_font,
+             Setting::MarkdownFont => &self.config.markdown_font,
+             _ => &self.config.editor_font,
+         }
+@@ -46,6 +48,7 @@ impl App {
+         match setting {
+             Setting::UiFont => &mut self.config.ui_font,
+             Setting::TerminalFont => &mut self.config.terminal_font,
++            Setting::MarkdownCodeFont => &mut self.config.markdown_code_font,
+             Setting::MarkdownFont => &mut self.config.markdown_font,
+             _ => &mut self.config.editor_font,
+         }
+diff --git a/crates/winc-app/src/app/settings/formatters.rs b/crates/winc-app/src/app/settings/formatters.rs
+index 4e5d4cd513d8e0523696e6eed937e62796b342fa..70f40dfaab0cd40c7f9b07d5f634109ba009af6e 100644
+--- a/crates/winc-app/src/app/settings/formatters.rs
++++ b/crates/winc-app/src/app/settings/formatters.rs
+@@ -748,6 +748,7 @@ impl App {
+             | Setting::UiFont
+             | Setting::EditorFont
+             | Setting::TerminalFont
++            | Setting::MarkdownCodeFont
+             | Setting::MarkdownFont => {
+                 let target = match setting {
+                     Setting::Language => MenuTarget::Locale,
+diff --git a/crates/winc-app/src/app/settings/stepper.rs b/crates/winc-app/src/app/settings/stepper.rs
+index 8df2e30368f9e4af1977562341a5e99b8b831f9b..249caffc24f98dc1d06b56f2c7f44e27767fed5b 100644
+--- a/crates/winc-app/src/app/settings/stepper.rs
++++ b/crates/winc-app/src/app/settings/stepper.rs
+@@ -64,6 +64,105 @@ fn line_height_text(ratio: f32) -> String {
+     text
+ }
+ 
++// None as the default gives the control an Auto position below its minimum.
++struct Metric {
++    field: fn(&mut Config) -> &mut Option<f32>,
++    value: Option<f32>,
++    default: Option<f32>,
++    min: f32,
++    max: f32,
++    step: f32,
++}
++
++impl Metric {
++    fn get(config: &Config, setting: Setting) -> Option<Self> {
++        macro_rules! metric {
++            ($field:ident,$min:expr,$max:expr,$default:expr,$step:expr) => {
++                Self {
++                    field: |c| &mut c.$field,
++                    value: config.$field.or($default),
++                    default: $default,
++                    min: $min,
++                    max: $max,
++                    step: $step,
++                }
++            };
++        }
++        Some(match setting {
++            Setting::MarkdownLineHeight => metric!(markdown_line_height, 1.0, 3.0, Some(1.5), 0.1),
++            Setting::MarkdownLetterSpacing => {
++                metric!(markdown_letter_spacing, -1.0, 6.0, Some(0.0), 0.1)
++            }
++            Setting::MarkdownParagraphSpacing => {
++                metric!(markdown_paragraph_spacing, 0.0, 4.0, Some(1.0), 0.1)
++            }
++            Setting::MarkdownFontWeight => {
++                metric!(markdown_font_weight, 100.0, 900.0, Some(400.0), 100.0)
++            }
++            Setting::MarkdownMaxWidth => metric!(markdown_max_width, 240.0, 4000.0, None, 40.0),
++            Setting::MarkdownPadding => metric!(markdown_padding, 0.0, 160.0, None, 4.0),
++            Setting::MarkdownHeadingFontWeight => metric!(
++                markdown_heading_font_weight,
++                100.0,
++                900.0,
++                Some(700.0),
++                100.0
++            ),
++            Setting::MarkdownHeadingLineHeight => {
++                metric!(markdown_heading_line_height, 1.0, 3.0, Some(1.25), 0.05)
++            }
++            Setting::MarkdownHeadingBefore => {
++                metric!(markdown_heading_before, 0.0, 4.0, Some(1.5), 0.1)
++            }
++            Setting::MarkdownHeadingAfter => {
++                metric!(markdown_heading_after, 0.0, 4.0, Some(1.0), 0.1)
++            }
++            Setting::MarkdownCodeSize => metric!(markdown_code_size, 8.0, 48.0, None, 1.0),
++            Setting::MarkdownCodeLineHeight => {
++                metric!(markdown_code_line_height, 1.0, 3.0, Some(1.45), 0.05)
++            }
++            Setting::MarkdownCodePadding => {
++                metric!(markdown_code_padding, 0.0, 3.0, Some(1.0), 0.1)
++            }
++            Setting::MarkdownInlineCodeScale => {
++                metric!(markdown_inline_code_scale, 0.5, 1.5, Some(0.85), 0.05)
++            }
++            Setting::MarkdownListIndent => metric!(markdown_list_indent, 1.0, 5.0, Some(2.0), 0.1),
++            Setting::MarkdownListSpacing => {
++                metric!(markdown_list_spacing, 0.0, 3.0, Some(0.25), 0.05)
++            }
++            Setting::MarkdownTableScale => {
++                metric!(markdown_table_scale, 0.5, 1.5, Some(0.875), 0.025)
++            }
++            Setting::MarkdownTableLineHeight => {
++                metric!(markdown_table_line_height, 1.0, 3.0, Some(1.5), 0.1)
++            }
++            Setting::MarkdownTablePadding => {
++                metric!(markdown_table_padding, 0.0, 2.0, Some(0.5), 0.1)
++            }
++            Setting::MarkdownBlockquoteBarWidth => {
++                metric!(markdown_blockquote_bar_width, 0.0, 1.0, Some(0.25), 0.05)
++            }
++            Setting::MarkdownBlockquoteIndent => {
++                metric!(markdown_blockquote_indent, 0.0, 4.0, Some(1.0), 0.1)
++            }
++
++            _ => return None,
++        })
++    }
++    fn next(&self, up: bool) -> Option<f32> {
++        let Some(value) = self.value else {
++            return up.then_some(self.min);
++        };
++        if !up && value <= self.min && self.default.is_none() {
++            return None;
++        }
++        let delta = if up { self.step } else { -self.step };
++        let next = (((value + delta) * 1000.).round() / 1000.).clamp(self.min, self.max);
++        (Some(next) != self.default).then_some(next)
++    }
++}
++
+ impl App {
+     pub(crate) fn opacity_value(&self, setting: Setting) -> f32 {
+         match setting {
+@@ -103,6 +202,20 @@ impl App {
+ 
+     /// 返回数值设置当前的显示值，以及是否已到范围的下限、上限（到限的一侧按钮变淡）。
+     pub(crate) fn setting_value(&self, setting: Setting) -> (String, bool, bool) {
++        if let Some(m) = Metric::get(&self.config, setting) {
++            return match m.value {
++                None => (t!("settings-md-auto").to_owned(), true, false),
++                Some(v) => (v.to_string(), v <= m.min && m.default.is_some(), v >= m.max),
++            };
++        }
++        if let Setting::MarkdownHeadingScale(i) = setting {
++            let scales = self
++                .config
++                .markdown_heading_scales
++                .unwrap_or(winc_typeset::Typography::default().heading_scales);
++            let value = scales[usize::from(i.min(5))];
++            return (value.to_string(), value <= 0.5, value >= 4.);
++        }
+         let (value, range) = match setting {
+             Setting::EditorSize => (
+                 self.config.editor_size.unwrap_or(CODE_FONT),
+@@ -191,6 +304,25 @@ impl App {
+ 
+     /// 把字号、行高、制表符长度这类数值设置调大（`up` 为 `true`）或调小一档，并写回配置。
+     pub(in crate::app) fn settings_adjust(&mut self, setting: Setting, up: bool) {
++        if let Setting::MarkdownHeadingScale(i) = setting {
++            let defaults = winc_typeset::Typography::default().heading_scales;
++            let mut scales = self.config.markdown_heading_scales.unwrap_or(defaults);
++            let Some(scale) = scales.get_mut(usize::from(i)) else {
++                return;
++            };
++            *scale =
++                (((*scale + if up { 0.05 } else { -0.05 }) * 1000.).round() / 1000.).clamp(0.5, 4.);
++            self.config.markdown_heading_scales = (scales != defaults).then_some(scales);
++            self.save_config();
++            self.request_redraw();
++            return;
++        }
++        if let Some(m) = Metric::get(&self.config, setting) {
++            *(m.field)(&mut self.config) = m.next(up);
++            self.save_config();
++            self.request_redraw();
++            return;
++        }
+         match setting {
+             Setting::EditorSize => {
+                 let current = self.config.editor_size.unwrap_or(CODE_FONT);
+diff --git a/crates/winc-app/src/app/settings/switches.rs b/crates/winc-app/src/app/settings/switches.rs
+index 7b034d0277cd4e2803da8211014ae75e53c94daa..449d25b790bdfe3ca7d29552b91849f31195a0b6 100644
+--- a/crates/winc-app/src/app/settings/switches.rs
++++ b/crates/winc-app/src/app/settings/switches.rs
+@@ -76,6 +76,9 @@ impl App {
+             Setting::PreviewOnClick => self.config.preview_on_click == Some(true),
+             Setting::RemoteImages => self.config.markdown_remote_images != Some(false),
+             Setting::MarkdownFitTables => self.config.markdown_fit_tables == Some(true),
++            Setting::MarkdownHeadingDivider => self.config.markdown_heading_divider.unwrap_or(true),
++            Setting::MarkdownLinkUnderline => self.config.markdown_link_underline.unwrap_or(false),
++
+             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers != Some(false),
+             Setting::MarkdownStrictBreaks => self.config.markdown_strict_breaks == Some(true),
+             Setting::MarkdownFrontVertical => self.config.markdown_front_vertical == Some(true),
+@@ -272,6 +275,9 @@ impl App {
+             Setting::PreviewOnClick => self.config.preview_on_click = Some(on),
+             Setting::RemoteImages => self.config.markdown_remote_images = Some(on),
+             Setting::MarkdownFitTables => self.config.markdown_fit_tables = Some(on),
++            Setting::MarkdownHeadingDivider => self.config.markdown_heading_divider = Some(on),
++            Setting::MarkdownLinkUnderline => self.config.markdown_link_underline = Some(on),
++
+             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),
+             Setting::MarkdownStrictBreaks => self.config.markdown_strict_breaks = Some(on),
+             Setting::MarkdownFrontVertical => self.config.markdown_front_vertical = Some(on),
+diff --git a/crates/winc-app/src/app/snapshot/preview/markdown.rs b/crates/winc-app/src/app/snapshot/preview/markdown.rs
+index 2e7d413fa04c421811ac9545571aec2090226d47..e8a6f043afacf8bd8dee9ade3d2f999508f7bd4d 100644
+--- a/crates/winc-app/src/app/snapshot/preview/markdown.rs
++++ b/crates/winc-app/src/app/snapshot/preview/markdown.rs
+@@ -294,3 +294,56 @@ fn pinned_toc_prevents_wide_table_left_bleed() {
+ 
+     let _ = std::fs::remove_dir_all(&dir);
+ }
++
++#[test]
++fn markdown_typography_reflows_cached_text_and_code() {
++    use winc_typeset::Item;
++    let dir = tempfile::tempdir().unwrap();
++    let path = dir.path().join("README.md");
++    std::fs::write(&path, "# Heading\n\nSample text\n\nNext\n\n```\nxyz\n```\n").unwrap();
++    let mut app = app_with(&path, false);
++    app.set_preview_mode(PreviewMode::Preview);
++    app.wait_for_markdown();
++    app.config.markdown_size = Some(16.);
++    app.paint_now();
++    let laid = app.preview.markdown.layout.as_ref().unwrap();
++    let before = laid.blocks[1].block.height;
++    let previous = laid.tops[2] - laid.tops[1];
++    app.config.markdown_line_height = Some(2.);
++    app.config.markdown_letter_spacing = Some(1.);
++    app.config.markdown_paragraph_spacing = Some(2.);
++    app.config.markdown_heading_scales = Some([1.5; 6]);
++    app.config.markdown_heading_font_weight = Some(600.);
++    app.config.markdown_code_size = Some(18.);
++    app.config.markdown_max_width = Some(300.);
++    app.config.markdown_padding = Some(12.);
++    shoot_if_asked(&mut app, "markdown-typography-preview");
++    let laid = app.preview.markdown.layout.as_ref().unwrap();
++    assert_eq!(laid.pad, 12.);
++    assert_eq!(laid.key.width, 300.);
++    assert!(laid.blocks[1].block.height > before);
++    assert!(laid.tops[2] - laid.tops[1] > previous + 15.);
++    let font = |i: usize| {
++        laid.blocks[i]
++            .block
++            .items
++            .iter()
++            .find_map(|it| match it {
++                Item::Text { font, .. } => Some(*font),
++                _ => None,
++            })
++            .unwrap()
++    };
++    assert_eq!(font(0).size, 24.);
++    assert_eq!(font(0).weight.0, 600);
++    assert_eq!(font(1).letter_spacing, 1.);
++    assert_eq!(font(3).size, 18.);
++    app.config.markdown_line_height = None;
++    app.paint_now();
++    assert_eq!(
++        app.preview.markdown.layout.as_ref().unwrap().blocks[1]
++            .block
++            .height,
++        before
++    );
++}
+diff --git a/crates/winc-app/src/app/snapshot/settings/appearance.rs b/crates/winc-app/src/app/snapshot/settings/appearance.rs
+index 6d624fc03df2a9a5c72f42529582ccb6619ac166..880233dfe0a41863c0390a7f430504a7168258fe 100644
+--- a/crates/winc-app/src/app/snapshot/settings/appearance.rs
++++ b/crates/winc-app/src/app/snapshot/settings/appearance.rs
+@@ -313,3 +313,25 @@ fn vscode_theme_preview_cancel_save_copy_and_replace() {
+     assert_eq!(*saved.palette, *app.palette);
+     std::fs::remove_dir_all(root).unwrap();
+ }
++
++#[test]
++fn markdown_typography_controls_adjust_and_restore() {
++    let mut app = blank_app(false);
++    app.open_settings();
++    app.settings_show_page(SettingsPage::Markdown);
++    shoot_if_asked(&mut app, "markdown-typography-settings");
++    for setting in [
++        Setting::MarkdownLineHeight,
++        Setting::MarkdownHeadingScale(4),
++        Setting::MarkdownCodeSize,
++        Setting::MarkdownMaxWidth,
++        Setting::MarkdownTableScale,
++    ] {
++        let original = app.setting_value(setting);
++        app.settings_adjust(setting, true);
++        assert_ne!(app.setting_value(setting), original);
++        app.settings_adjust(setting, false);
++        assert_eq!(app.setting_value(setting), original);
++    }
++    assert!(app.config.markdown_heading_scales.is_none());
++}
+diff --git a/crates/winc-app/src/view/plugin_page/typeset.rs b/crates/winc-app/src/view/plugin_page/typeset.rs
+index 2eecb84c2a198c63a55d5ca0fc3bd829a7152653..4733e8fad7fa0a05c3f3d1e1d0a0c5a9c23bb330 100644
+--- a/crates/winc-app/src/view/plugin_page/typeset.rs
++++ b/crates/winc-app/src/view/plugin_page/typeset.rs
+@@ -99,6 +99,7 @@ pub(super) fn lay(
+         frame: measure.frame,
+         base: job.size,
+         prose: PROSE_FONT,
++        typography: Default::default(),
+         token: &token,
+         surface: measure.base,
+         accent: p.accent,
+diff --git a/crates/winc-app/src/view/preview/markdown.rs b/crates/winc-app/src/view/preview/markdown.rs
+index 3ba6ccbb89ee7dde6c8672ad3fbe8df1c57bdd97..08517054c7a8a6533a93a6588c317c5784dd26af 100644
+--- a/crates/winc-app/src/view/preview/markdown.rs
++++ b/crates/winc-app/src/view/preview/markdown.rs
+@@ -138,12 +138,17 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+     let Some(parsed) = app.preview.markdown.parsed.clone() else {
+         return;
+     };
+-    let pad = if area.w >= 600.0 { PAD } else { PAD_NARROW };
++    let pad = app
++        .config
++        .markdown_padding
++        .unwrap_or(if area.w >= 600.0 { PAD } else { PAD_NARROW })
++        .min((area.w - 1.).max(0.) / 2.);
+     let widest = match app.config.markdown_text_width.unwrap_or_default() {
+         winc_config::TextWidth::Standard => MAX_WIDTH,
+         winc_config::TextWidth::Wide => WIDE_WIDTH,
+         winc_config::TextWidth::Full => f32::MAX,
+     };
++    let widest = app.config.markdown_max_width.unwrap_or(widest);
+     let width = (area.w - pad * 2.0).clamp(1.0, widest).floor();
+     let left = (area.x + (area.w - width) / 2.0).round();
+     // 有标题列表时正文左侧为指示条留出位置，留白不足时正文右移并变窄。钉住的列表占一列，
+@@ -196,6 +201,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+     };
+     let base = body_size(app);
+     let key = Key {
++        typography: crate::app::preview::markdown::laid::typography(&app.config),
+         width,
+         base,
+         text: p.text,
+@@ -877,7 +883,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+         });
+         let point = (x, y + shift, h);
+         // 段落之后的空行上组字使用正文的字体，不沿用上方标题的字体。
+-        let body = Font::new(PROSE_FONT, key.base);
++        let body = key.typography.prose(PROSE_FONT, key.base, false);
+         let font = match blank {
+             true => Some(body),
+             false => font_at(&laid, source),
+diff --git a/crates/winc-app/src/view/preview/markdown/viewer.rs b/crates/winc-app/src/view/preview/markdown/viewer.rs
+index a009fe5347c2cb5021e0480ac82d7a90f47c2aeb..b104a876ced7d43dde568e6928a349342fe29424 100644
+--- a/crates/winc-app/src/view/preview/markdown/viewer.rs
++++ b/crates/winc-app/src/view/preview/markdown/viewer.rs
+@@ -161,6 +161,7 @@ fn lay_diagram(
+         frame,
+         base,
+         prose: PROSE_FONT,
++        typography: Default::default(),
+         token: &token,
+         surface: p.editor_bg,
+         accent: p.accent,
+diff --git a/crates/winc-app/src/view/settings.rs b/crates/winc-app/src/view/settings.rs
+index bb5b69ffa25466ee5edf308d69ea62f6cceb5533..f53403d079127a242448099915e60b9071d9a10a 100644
+--- a/crates/winc-app/src/view/settings.rs
++++ b/crates/winc-app/src/view/settings.rs
+@@ -1036,6 +1036,10 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
+             app.config.terminal_font.clone(),
+             t!("settings-terminal-font-default"),
+         ),
++        Setting::MarkdownCodeFont => (
++            app.config.markdown_code_font.clone(),
++            t!("settings-terminal-font-default"),
++        ),
+         Setting::MarkdownFont => (
+             app.config.markdown_font.clone(),
+             t!("settings-markdown-font-default"),
+diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
+index 081ee5a5ae87f7844c1cdd5615ff9c98d967ef60..53ea37820bc73fbb918b82cb8d218145466be9ad 100644
+--- a/crates/winc-config/src/config.rs
++++ b/crates/winc-config/src/config.rs
+@@ -278,6 +278,57 @@ pub struct Config {
+     ///
+     /// 可用范围见 [`Config::EDITOR_SIZE_RANGE`]。
+     pub markdown_size: Option<f32>,
++    /// Body line height (×).
++    pub markdown_line_height: Option<f32>,
++    /// Letter spacing (px).
++    pub markdown_letter_spacing: Option<f32>,
++    /// Paragraph spacing (em).
++    pub markdown_paragraph_spacing: Option<f32>,
++    /// Body weight.
++    pub markdown_font_weight: Option<f32>,
++    /// Maximum width (px, overrides preset).
++    pub markdown_max_width: Option<f32>,
++    /// Page padding (px).
++    pub markdown_padding: Option<f32>,
++    /// Heading weight.
++    pub markdown_heading_font_weight: Option<f32>,
++    /// Heading line height (×).
++    pub markdown_heading_line_height: Option<f32>,
++    /// Space before headings (em).
++    pub markdown_heading_before: Option<f32>,
++    /// Space after headings (em).
++    pub markdown_heading_after: Option<f32>,
++    /// Code block size.
++    pub markdown_code_size: Option<f32>,
++    /// Code block line height (×).
++    pub markdown_code_line_height: Option<f32>,
++    /// Code padding (em).
++    pub markdown_code_padding: Option<f32>,
++    /// Inline code scale.
++    pub markdown_inline_code_scale: Option<f32>,
++    /// List indent (em).
++    pub markdown_list_indent: Option<f32>,
++    /// List spacing (em).
++    pub markdown_list_spacing: Option<f32>,
++    /// Table font scale.
++    pub markdown_table_scale: Option<f32>,
++    /// Table line height (×).
++    pub markdown_table_line_height: Option<f32>,
++    /// Cell vertical padding (em).
++    pub markdown_table_padding: Option<f32>,
++    /// Quote bar width (em).
++    pub markdown_blockquote_bar_width: Option<f32>,
++    /// Quote indent (em).
++    pub markdown_blockquote_indent: Option<f32>,
++    /// Heading dividers.
++    pub markdown_heading_divider: Option<bool>,
++    /// Underline links.
++    pub markdown_link_underline: Option<bool>,
++    /// Optional font stack for code.
++    pub markdown_code_font: Option<String>,
++    /// Size multipliers for H1 through H6.
++    pub markdown_heading_scales: Option<[f32; 6]>,
++
+     /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
+     /// 写从 1 起的行号。
+     pub markdown_line_numbers: Option<bool>,
+@@ -1275,6 +1326,18 @@ impl Config {
+                         && let Some(servers) = servers.take()
+                     {
+                         (!servers.is_empty()).then_some(Json::Object(servers))
++                    } else if name == "markdown"
++                        && matches!(field.hint, Hint::Object)
++                        && let Some((_, base)) = original
++                        && changed(field)
++                    {
++                        // Keep unrecognized keys and concurrent edits to sibling style properties.
++                        plugins::merge_object(
++                            (field.write)(self).as_ref(),
++                            (field.write)(base).as_ref(),
++                            old.and_then(|o| o.get(field.key)),
++                            false,
++                        )
+                     } else if name == "plugins" && changed(field) {
+                         original.map_or_else(
+                             || (field.write)(self),
+diff --git a/crates/winc-config/src/config/fields.rs b/crates/winc-config/src/config/fields.rs
+index beec3b2898171d6850c6326d05ebe01b521c1db6..5b559a7e6ef2d8c95ccd83b267cb2906ef6fedba 100644
+--- a/crates/winc-config/src/config/fields.rs
++++ b/crates/winc-config/src/config/fields.rs
+@@ -353,7 +353,98 @@ const TREE: &[Field] = &[
+ ];
+ 
+ /// `markdown` 一节。
++macro_rules! metric {
++    ($key:literal, $field:ident, $range:expr) => {
++        Field {
++            key: $key,
++            hint: Hint::Number,
++            read: |c, v, name, p| c.$field = read_number(v, name, $range, "", p),
++            write: |c| c.$field.map(number),
++        }
++    };
++}
++
++macro_rules! group_field {
++    ($name:literal, $fields:expr) => {
++        Field {
++            key: $name,
++            hint: Hint::Object,
++            read: |c, v, name, p| read_section(c, name, $fields, v, p),
++            write: |c| {
++                let values: BTreeMap<_, _> = $fields
++                    .iter()
++                    .filter_map(|field| Some((field.key.to_owned(), (field.write)(c)?)))
++                    .collect();
++                (!values.is_empty()).then_some(Json::Object(values))
++            },
++        }
++    };
++}
++
++const MD_HEADING: &[Field] = &[
++    metric!("fontWeight", markdown_heading_font_weight, 100.0..=900.0),
++    metric!("lineHeight", markdown_heading_line_height, 1.0..=3.0),
++    metric!("before", markdown_heading_before, 0.0..=4.0),
++    metric!("after", markdown_heading_after, 0.0..=4.0),
++    bool_field!("divider", markdown_heading_divider),
++    Field {
++        key: "scales",
++        hint: Hint::Array,
++        read: |c, v, name, p| {
++            let Some(values) = v.as_array().filter(|a| a.len() == 6) else {
++                p.push(t!("config-markdown-heading-scales", name = name));
++                return;
++            };
++            let mut scales = [1.0; 6];
++            for (i, value) in values.iter().enumerate() {
++                let Some(scale) = read_number(value, name, 0.5..=4.0, "×", p) else {
++                    return;
++                };
++                scales[i] = scale;
++            }
++            c.markdown_heading_scales = Some(scales);
++        },
++        write: |c| {
++            c.markdown_heading_scales
++                .map(|a| Json::Array(a.into_iter().map(number).collect()))
++        },
++    },
++];
++const MD_CODE: &[Field] = &[
++    metric!("size", markdown_code_size, 8.0..=48.0),
++    metric!("lineHeight", markdown_code_line_height, 1.0..=3.0),
++    metric!("padding", markdown_code_padding, 0.0..=3.0),
++    string_field!("font", markdown_code_font),
++];
++const MD_INLINE_CODE: &[Field] = &[metric!("scale", markdown_inline_code_scale, 0.5..=1.5)];
++const MD_LIST: &[Field] = &[
++    metric!("indent", markdown_list_indent, 1.0..=5.0),
++    metric!("spacing", markdown_list_spacing, 0.0..=3.0),
++];
++const MD_TABLE: &[Field] = &[
++    metric!("scale", markdown_table_scale, 0.5..=1.5),
++    metric!("lineHeight", markdown_table_line_height, 1.0..=3.0),
++    metric!("padding", markdown_table_padding, 0.0..=2.0),
++];
++const MD_BLOCKQUOTE: &[Field] = &[
++    metric!("barWidth", markdown_blockquote_bar_width, 0.0..=1.0),
++    metric!("indent", markdown_blockquote_indent, 0.0..=4.0),
++];
++const MD_LINK: &[Field] = &[bool_field!("underline", markdown_link_underline)];
+ const MARKDOWN: &[Field] = &[
++    metric!("lineHeight", markdown_line_height, 1.0..=3.0),
++    metric!("letterSpacing", markdown_letter_spacing, -1.0..=6.0),
++    metric!("paragraphSpacing", markdown_paragraph_spacing, 0.0..=4.0),
++    metric!("fontWeight", markdown_font_weight, 100.0..=900.0),
++    metric!("maxWidth", markdown_max_width, 240.0..=4000.0),
++    metric!("padding", markdown_padding, 0.0..=160.0),
++    group_field!("heading", MD_HEADING),
++    group_field!("code", MD_CODE),
++    group_field!("inlineCode", MD_INLINE_CODE),
++    group_field!("list", MD_LIST),
++    group_field!("table", MD_TABLE),
++    group_field!("blockquote", MD_BLOCKQUOTE),
++    group_field!("link", MD_LINK),
+     Field {
+         key: "splitPreviewPosition",
+         hint: Hint::String,
+diff --git a/crates/winc-config/src/config/plugins.rs b/crates/winc-config/src/config/plugins.rs
+index 8ba7eced70eb9f09ef8d71781623f9110f0910b9..5360ddbd0b9c7e7028793f40adb52f8f0f914249 100644
+--- a/crates/winc-config/src/config/plugins.rs
++++ b/crates/winc-config/src/config/plugins.rs
+@@ -158,7 +158,7 @@ pub(super) fn merge(
+     }
+ }
+ 
+-fn merge_object(
++pub(super) fn merge_object(
+     new: Option<&Json>,
+     base: Option<&Json>,
+     old: Option<&Json>,
+diff --git a/crates/winc-config/src/config/tests.rs b/crates/winc-config/src/config/tests.rs
+index 11006e28021665cdf2ab06c0fa7b37f9608b3500..80786618ae06ebb05aa4c146bbb18634ab090315 100644
+--- a/crates/winc-config/src/config/tests.rs
++++ b/crates/winc-config/src/config/tests.rs
+@@ -746,3 +746,48 @@ fn remote_default_server_dir_and_env_round_trip() {
+     assert_eq!(reparsed.remote_server_dir, config.remote_server_dir);
+     assert_eq!(reparsed.remote_env, config.remote_env);
+ }
++
++#[test]
++fn markdown_typography_round_trip_and_invalid_values() {
++    let (c, errors) = Config::parse(
++        r#"{"markdown":{
++        "lineHeight":1.8,"letterSpacing":0.3,"paragraphSpacing":0.75,
++        "fontWeight":500,"maxWidth":1000,"padding":32,
++        "heading":{"scales":[1.8,1.5,1.25,1.1,1,0.9],"fontWeight":600,"lineHeight":1.4,"divider":false},
++        "code":{"font":"Consolas","size":15,"lineHeight":1.5,"padding":0.5},
++        "inlineCode":{"scale":0.9},"table":{"scale":1,"padding":0.4},
++        "list":{"indent":2.5,"spacing":0.2},"link":{"underline":true},
++        "blockquote":{"indent":1.5,"barWidth":0.3}
++    }}"#,
++    );
++    assert!(errors.is_empty(), "{errors:?}");
++    assert_eq!(c.markdown_heading_scales.unwrap()[0], 1.8);
++    assert_eq!(c.markdown_code_font.as_deref(), Some("Consolas"));
++    assert_eq!(Config::parse(&c.to_json()).0, c);
++    let (bad, errors) = Config::parse(
++        r#"{"markdown":{"padding":-1,"lineHeight":0,"heading":{"scales":[1],"divider":false},"code":{"size":800}}}"#,
++    );
++    assert!(!errors.is_empty());
++    assert_eq!(
++        bad,
++        Config {
++            markdown_heading_divider: Some(false),
++            ..Default::default()
++        }
++    );
++}
++
++#[test]
++fn markdown_typography_preserves_other_nested_settings() {
++    let disk = Json::parse(r#"{"markdown":{"code":{"future":1,"size":17}}}"#).unwrap();
++    let base = Config::default();
++    let edited = Config {
++        markdown_code_line_height: Some(2.),
++        ..base.clone()
++    };
++    let text = edited.render(Some((disk.as_object().unwrap(), &base)), None);
++    assert!(text.contains("future"));
++    let saved = Config::parse(&text).0;
++    assert_eq!(saved.markdown_code_size, Some(17.));
++    assert_eq!(saved.markdown_code_line_height, Some(2.));
++}
+diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
+index 9dc007f53d1134785f8766eb731c6a014817c11a..e5185a199b011c0c6ace67c6dd78aee702ff0fe8 100644
+--- a/crates/winc-i18n/locales/en-US/settings.ftl
++++ b/crates/winc-i18n/locales/en-US/settings.ftl
+@@ -1376,3 +1376,39 @@ settings-plugin-code-program-missing = { $program } wasn’t found
+ settings-plugin-code-exited = { $name } stopped unexpectedly (exit code { $code }).
+ settings-plugin-code-killed = { $name } stopped unexpectedly.
+ settings-plugin-code-flood = { $name } sent too many invalid messages and was stopped.
++
++config-markdown-heading-scales = { $name } requires six heading scales.
++settings-md-auto = Auto
++settings-md-line-height = Body line height (×)
++settings-md-letter-spacing = Letter spacing (px)
++settings-md-paragraph-spacing = Paragraph spacing (em)
++settings-md-font-weight = Body weight
++settings-md-max-width = Maximum width (px, overrides preset)
++settings-md-padding = Page padding (px)
++settings-md-heading-font-weight = Heading weight
++settings-md-heading-line-height = Heading line height (×)
++settings-md-heading-before = Space before headings (em)
++settings-md-heading-after = Space after headings (em)
++settings-md-code-size = Code block size
++settings-md-code-line-height = Code block line height (×)
++settings-md-code-padding = Code padding (em)
++settings-md-inline-code-scale = Inline code scale
++settings-md-list-indent = List indent (em)
++settings-md-list-spacing = List spacing (em)
++settings-md-table-scale = Table font scale
++settings-md-table-line-height = Table line height (×)
++settings-md-table-padding = Cell vertical padding (em)
++settings-md-blockquote-bar-width = Quote bar width (em)
++settings-md-blockquote-indent = Quote indent (em)
++settings-md-heading-divider = Heading dividers
++settings-md-link-underline = Underline links
++settings-md-code-font = Code font
++settings-md-headings = Headings
++settings-md-code = Code
++settings-md-elements = Lists, tables, quotes and links
++settings-md-h1 = H1 font scale
++settings-md-h2 = H2 font scale
++settings-md-h3 = H3 font scale
++settings-md-h4 = H4 font scale
++settings-md-h5 = H5 font scale
++settings-md-h6 = H6 font scale
+diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
+index 6aff05c7b13223aa7b492fe1a971f6f6e47a6aa6..0a89578858b0fe2242d73ba55ac2bdf56d16ec3d 100644
+--- a/crates/winc-i18n/locales/zh-CN/settings.ftl
++++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
+@@ -1355,3 +1355,39 @@ settings-plugin-code-program-missing = 找不到程序 { $program }
+ settings-plugin-code-exited = 「{ $name }」意外停止（退出码 { $code }）。
+ settings-plugin-code-killed = 「{ $name }」意外停止。
+ settings-plugin-code-flood = 「{ $name }」发来过多无效消息，已被停止。
++
++config-markdown-heading-scales = { $name } 需要六个标题倍率。
++settings-md-auto = 自动
++settings-md-line-height = 正文行高（倍）
++settings-md-letter-spacing = 字间距（像素）
++settings-md-paragraph-spacing = 段后间距（倍）
++settings-md-font-weight = 正文字重
++settings-md-max-width = 最大宽度（像素，优先于宽度预设）
++settings-md-padding = 页面内边距（像素）
++settings-md-heading-font-weight = 标题字重
++settings-md-heading-line-height = 标题行高（倍）
++settings-md-heading-before = 标题上间距（倍）
++settings-md-heading-after = 标题下间距（倍）
++settings-md-code-size = 代码块字号
++settings-md-code-line-height = 代码块行高（倍）
++settings-md-code-padding = 代码块内边距（倍）
++settings-md-inline-code-scale = 行内代码字号倍率
++settings-md-list-indent = 列表缩进（倍）
++settings-md-list-spacing = 列表项间距（倍）
++settings-md-table-scale = 表格字号倍率
++settings-md-table-line-height = 表格行高（倍）
++settings-md-table-padding = 单元格上下留白（倍）
++settings-md-blockquote-bar-width = 引用竖线宽度（倍）
++settings-md-blockquote-indent = 引用缩进（倍）
++settings-md-heading-divider = 一、二级标题分隔线
++settings-md-link-underline = 链接下划线
++settings-md-code-font = 代码字体
++settings-md-headings = 标题
++settings-md-code = 代码
++settings-md-elements = 列表、表格、引用与链接
++settings-md-h1 = H1 字号倍率
++settings-md-h2 = H2 字号倍率
++settings-md-h3 = H3 字号倍率
++settings-md-h4 = H4 字号倍率
++settings-md-h5 = H5 字号倍率
++settings-md-h6 = H6 字号倍率
+diff --git a/crates/winc-layout/src/settings.rs b/crates/winc-layout/src/settings.rs
+index 3fb9fa24599c9547fa7df4aa8294612b034627fe..9eacf7d7d4c9591579d145ebcaed6799ae840cb9 100644
+--- a/crates/winc-layout/src/settings.rs
++++ b/crates/winc-layout/src/settings.rs
+@@ -247,8 +247,59 @@ pub enum Setting {
+     SplitPreviewPosition,
+     /// Markdown 预览正文的字体（`markdown.font`）。
+     MarkdownFont,
++    /// Font for Markdown code.
++    MarkdownCodeFont,
+     /// Markdown 预览正文的字号（`markdown.size`）。
+     MarkdownSize,
++    /// Body line height (×).
++    MarkdownLineHeight,
++    /// Letter spacing (px).
++    MarkdownLetterSpacing,
++    /// Paragraph spacing (em).
++    MarkdownParagraphSpacing,
++    /// Body weight.
++    MarkdownFontWeight,
++    /// Maximum width (px, overrides preset).
++    MarkdownMaxWidth,
++    /// Page padding (px).
++    MarkdownPadding,
++    /// Heading weight.
++    MarkdownHeadingFontWeight,
++    /// Zero-based heading level.
++    MarkdownHeadingScale(u8),
++    /// Heading line height (×).
++    MarkdownHeadingLineHeight,
++    /// Space before headings (em).
++    MarkdownHeadingBefore,
++    /// Space after headings (em).
++    MarkdownHeadingAfter,
++    /// Code block size.
++    MarkdownCodeSize,
++    /// Code block line height (×).
++    MarkdownCodeLineHeight,
++    /// Code padding (em).
++    MarkdownCodePadding,
++    /// Inline code scale.
++    MarkdownInlineCodeScale,
++    /// List indent (em).
++    MarkdownListIndent,
++    /// List spacing (em).
++    MarkdownListSpacing,
++    /// Table font scale.
++    MarkdownTableScale,
++    /// Table line height (×).
++    MarkdownTableLineHeight,
++    /// Cell vertical padding (em).
++    MarkdownTablePadding,
++    /// Quote bar width (em).
++    MarkdownBlockquoteBarWidth,
++    /// Quote indent (em).
++    MarkdownBlockquoteIndent,
++    /// Heading dividers.
++    MarkdownHeadingDivider,
++    /// Underline links.
++    MarkdownLinkUnderline,
++
+     /// Markdown 预览显示行号（`markdown.lineNumbers`）。
+     MarkdownLineNumbers,
+     /// Markdown 预览中段落里的单个换行按空格连接（`markdown.strictLineBreaks`）。
+diff --git a/crates/winc-layout/src/settings/controls.rs b/crates/winc-layout/src/settings/controls.rs
+index 72fbc2b78ffae5bf4b95946964e7dbfce236a680..e4a98e03f827f710e6719434577336d4794548fc 100644
+--- a/crates/winc-layout/src/settings/controls.rs
++++ b/crates/winc-layout/src/settings/controls.rs
+@@ -120,6 +120,7 @@ impl Setting {
+             Setting::EditorFont
+             | Setting::UiFont
+             | Setting::TerminalFont
++            | Setting::MarkdownCodeFont
+             | Setting::MarkdownFont => SettingControl::Font,
+             Setting::EditorSize
+             | Setting::EditorLineHeight
+@@ -133,6 +134,28 @@ impl Setting {
+             | Setting::TerminalLineHeight
+             | Setting::TerminalFontWeight
+             | Setting::MarkdownSize
++            | Setting::MarkdownLineHeight
++            | Setting::MarkdownLetterSpacing
++            | Setting::MarkdownParagraphSpacing
++            | Setting::MarkdownFontWeight
++            | Setting::MarkdownMaxWidth
++            | Setting::MarkdownPadding
++            | Setting::MarkdownHeadingScale(_)
++            | Setting::MarkdownHeadingFontWeight
++            | Setting::MarkdownHeadingLineHeight
++            | Setting::MarkdownHeadingBefore
++            | Setting::MarkdownHeadingAfter
++            | Setting::MarkdownCodeSize
++            | Setting::MarkdownCodeLineHeight
++            | Setting::MarkdownCodePadding
++            | Setting::MarkdownInlineCodeScale
++            | Setting::MarkdownListIndent
++            | Setting::MarkdownListSpacing
++            | Setting::MarkdownTableScale
++            | Setting::MarkdownTableLineHeight
++            | Setting::MarkdownTablePadding
++            | Setting::MarkdownBlockquoteBarWidth
++            | Setting::MarkdownBlockquoteIndent
+             | Setting::TabWidth
+             | Setting::MaxTabs
+             | Setting::GitScanDepth
+@@ -202,6 +225,8 @@ impl Setting {
+             | Setting::SmoothScrolling
+             | Setting::RemoteImages
+             | Setting::MarkdownFitTables
++            | Setting::MarkdownHeadingDivider
++            | Setting::MarkdownLinkUnderline
+             | Setting::MarkdownLineNumbers
+             | Setting::MarkdownStrictBreaks
+             | Setting::MarkdownFrontVertical
+diff --git a/crates/winc-layout/src/settings/names.rs b/crates/winc-layout/src/settings/names.rs
+index 40c34ee7bd731d2755ca0512232c601fdd4114a9..d3d63d4c496f5bd42ee14df794f135bd5a366cae 100644
+--- a/crates/winc-layout/src/settings/names.rs
++++ b/crates/winc-layout/src/settings/names.rs
+@@ -112,8 +112,34 @@ impl Setting {
+             S::TextWidth => "markdown.textWidth",
+             S::MarkdownFitTables => "markdown.fitTablesToTextWidth",
+             S::SplitPreviewPosition => "markdown.splitPreviewPosition",
++            S::MarkdownCodeFont => "markdown.code.font",
+             S::MarkdownFont => "markdown.font",
+             S::MarkdownSize => "markdown.size",
++            S::MarkdownLineHeight => "markdown.lineHeight",
++            S::MarkdownLetterSpacing => "markdown.letterSpacing",
++            S::MarkdownParagraphSpacing => "markdown.paragraphSpacing",
++            S::MarkdownFontWeight => "markdown.fontWeight",
++            S::MarkdownMaxWidth => "markdown.maxWidth",
++            S::MarkdownPadding => "markdown.padding",
++            S::MarkdownHeadingScale(_) => "markdown.heading.scales",
++            S::MarkdownHeadingFontWeight => "markdown.heading.fontWeight",
++            S::MarkdownHeadingLineHeight => "markdown.heading.lineHeight",
++            S::MarkdownHeadingBefore => "markdown.heading.before",
++            S::MarkdownHeadingAfter => "markdown.heading.after",
++            S::MarkdownCodeSize => "markdown.code.size",
++            S::MarkdownCodeLineHeight => "markdown.code.lineHeight",
++            S::MarkdownCodePadding => "markdown.code.padding",
++            S::MarkdownInlineCodeScale => "markdown.inlineCode.scale",
++            S::MarkdownListIndent => "markdown.list.indent",
++            S::MarkdownListSpacing => "markdown.list.spacing",
++            S::MarkdownTableScale => "markdown.table.scale",
++            S::MarkdownTableLineHeight => "markdown.table.lineHeight",
++            S::MarkdownTablePadding => "markdown.table.padding",
++            S::MarkdownBlockquoteBarWidth => "markdown.blockquote.barWidth",
++            S::MarkdownBlockquoteIndent => "markdown.blockquote.indent",
++            S::MarkdownHeadingDivider => "markdown.heading.divider",
++            S::MarkdownLinkUnderline => "markdown.link.underline",
++
+             S::MarkdownLineNumbers => "markdown.lineNumbers",
+             S::MarkdownStrictBreaks => "markdown.strictLineBreaks",
+             S::MarkdownFrontVertical => "markdown.frontVertical",
+@@ -369,8 +395,41 @@ impl Setting {
+             Setting::TextWidth => t!("settings-text-width"),
+             Setting::MarkdownFitTables => t!("settings-markdown-fit-tables"),
+             Setting::SplitPreviewPosition => t!("settings-split-preview-position"),
++            Setting::MarkdownCodeFont => t!("settings-md-code-font"),
+             Setting::MarkdownFont => t!("settings-markdown-font"),
+             Setting::MarkdownSize => t!("settings-markdown-size"),
++            Setting::MarkdownLineHeight => t!("settings-md-line-height"),
++            Setting::MarkdownLetterSpacing => t!("settings-md-letter-spacing"),
++            Setting::MarkdownParagraphSpacing => t!("settings-md-paragraph-spacing"),
++            Setting::MarkdownFontWeight => t!("settings-md-font-weight"),
++            Setting::MarkdownMaxWidth => t!("settings-md-max-width"),
++            Setting::MarkdownPadding => t!("settings-md-padding"),
++            Setting::MarkdownHeadingScale(i) => match i {
++                0 => t!("settings-md-h1"),
++                1 => t!("settings-md-h2"),
++                2 => t!("settings-md-h3"),
++                3 => t!("settings-md-h4"),
++                4 => t!("settings-md-h5"),
++                _ => t!("settings-md-h6"),
++            },
++            Setting::MarkdownHeadingFontWeight => t!("settings-md-heading-font-weight"),
++            Setting::MarkdownHeadingLineHeight => t!("settings-md-heading-line-height"),
++            Setting::MarkdownHeadingBefore => t!("settings-md-heading-before"),
++            Setting::MarkdownHeadingAfter => t!("settings-md-heading-after"),
++            Setting::MarkdownCodeSize => t!("settings-md-code-size"),
++            Setting::MarkdownCodeLineHeight => t!("settings-md-code-line-height"),
++            Setting::MarkdownCodePadding => t!("settings-md-code-padding"),
++            Setting::MarkdownInlineCodeScale => t!("settings-md-inline-code-scale"),
++            Setting::MarkdownListIndent => t!("settings-md-list-indent"),
++            Setting::MarkdownListSpacing => t!("settings-md-list-spacing"),
++            Setting::MarkdownTableScale => t!("settings-md-table-scale"),
++            Setting::MarkdownTableLineHeight => t!("settings-md-table-line-height"),
++            Setting::MarkdownTablePadding => t!("settings-md-table-padding"),
++            Setting::MarkdownBlockquoteBarWidth => t!("settings-md-blockquote-bar-width"),
++            Setting::MarkdownBlockquoteIndent => t!("settings-md-blockquote-indent"),
++            Setting::MarkdownHeadingDivider => t!("settings-md-heading-divider"),
++            Setting::MarkdownLinkUnderline => t!("settings-md-link-underline"),
++
+             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
+             Setting::MarkdownStrictBreaks => t!("settings-markdown-strict-breaks"),
+             Setting::MarkdownFrontVertical => t!("settings-markdown-front-vertical"),
+diff --git a/crates/winc-layout/src/settings/pages.rs b/crates/winc-layout/src/settings/pages.rs
+index 349b1ca57133b6d3b463cfec89533c69fb239893..50680c1ad527c9de15d04924fc21b3a797ef4d17 100644
+--- a/crates/winc-layout/src/settings/pages.rs
++++ b/crates/winc-layout/src/settings/pages.rs
+@@ -356,11 +356,63 @@ impl SettingsPage {
+             SettingsPage::Markdown => vec![
+                 group(
+                     t!("settings-group-font"),
+-                    vec![S::MarkdownFont, S::MarkdownSize],
++                    vec![
++                        S::MarkdownFont,
++                        S::MarkdownSize,
++                        S::MarkdownLineHeight,
++                        S::MarkdownLetterSpacing,
++                        S::MarkdownParagraphSpacing,
++                        S::MarkdownFontWeight,
++                    ],
+                 ),
+                 group(
+                     t!("settings-group-layout"),
+-                    vec![S::TextWidth, S::MarkdownFitTables, S::SplitPreviewPosition],
++                    vec![
++                        S::TextWidth,
++                        S::MarkdownMaxWidth,
++                        S::MarkdownPadding,
++                        S::MarkdownFitTables,
++                        S::SplitPreviewPosition,
++                    ],
++                ),
++                group(
++                    t!("settings-md-headings"),
++                    vec![
++                        S::MarkdownHeadingFontWeight,
++                        S::MarkdownHeadingScale(0),
++                        S::MarkdownHeadingScale(1),
++                        S::MarkdownHeadingScale(2),
++                        S::MarkdownHeadingScale(3),
++                        S::MarkdownHeadingScale(4),
++                        S::MarkdownHeadingScale(5),
++                        S::MarkdownHeadingLineHeight,
++                        S::MarkdownHeadingBefore,
++                        S::MarkdownHeadingAfter,
++                        S::MarkdownHeadingDivider,
++                    ],
++                ),
++                group(
++                    t!("settings-md-code"),
++                    vec![
++                        S::MarkdownCodeFont,
++                        S::MarkdownCodeSize,
++                        S::MarkdownCodeLineHeight,
++                        S::MarkdownCodePadding,
++                        S::MarkdownInlineCodeScale,
++                    ],
++                ),
++                group(
++                    t!("settings-md-elements"),
++                    vec![
++                        S::MarkdownListIndent,
++                        S::MarkdownListSpacing,
++                        S::MarkdownTableScale,
++                        S::MarkdownTableLineHeight,
++                        S::MarkdownTablePadding,
++                        S::MarkdownBlockquoteBarWidth,
++                        S::MarkdownBlockquoteIndent,
++                        S::MarkdownLinkUnderline,
++                    ],
+                 ),
+                 group(
+                     t!("settings-group-rendering"),
+@@ -748,7 +800,32 @@ impl Setting {
+             | S::FindInFiles => SettingsPage::Files,
+             S::AutoReveal => SettingsPage::Files,
+             S::MarkdownFont
++            | S::MarkdownCodeFont
+             | S::MarkdownSize
++            | S::MarkdownLineHeight
++            | S::MarkdownLetterSpacing
++            | S::MarkdownParagraphSpacing
++            | S::MarkdownFontWeight
++            | S::MarkdownMaxWidth
++            | S::MarkdownPadding
++            | S::MarkdownHeadingScale(_)
++            | S::MarkdownHeadingFontWeight
++            | S::MarkdownHeadingLineHeight
++            | S::MarkdownHeadingBefore
++            | S::MarkdownHeadingAfter
++            | S::MarkdownCodeSize
++            | S::MarkdownCodeLineHeight
++            | S::MarkdownCodePadding
++            | S::MarkdownInlineCodeScale
++            | S::MarkdownListIndent
++            | S::MarkdownListSpacing
++            | S::MarkdownTableScale
++            | S::MarkdownTableLineHeight
++            | S::MarkdownTablePadding
++            | S::MarkdownBlockquoteBarWidth
++            | S::MarkdownBlockquoteIndent
++            | S::MarkdownHeadingDivider
++            | S::MarkdownLinkUnderline
+             | S::TextWidth
+             | S::MarkdownFitTables
+             | S::MarkdownLineNumbers
+diff --git a/crates/winc-theme/src/lib.rs b/crates/winc-theme/src/lib.rs
+index 64cfd040818020e976de655d58f4a80c46a8f115..81161d05a361e3079fb2d9e2b9c3ce79a80ec846 100644
+--- a/crates/winc-theme/src/lib.rs
++++ b/crates/winc-theme/src/lib.rs
+@@ -764,6 +764,8 @@ pub const TERMINAL_FONT: FontKind = FontKind::Custom(0);
+ 
+ /// Markdown 预览正文的字体种类：注册的第二组字体。
+ pub const PROSE_FONT: FontKind = FontKind::Custom(1);
++/// Optional monospaced stack for Markdown.
++pub const MARKDOWN_CODE_FONT: FontKind = FontKind::Custom(2);
+ 
+ /// 运行期的字号和行高（逻辑像素）。
+ ///
+diff --git a/crates/winc-typeset/src/block.rs b/crates/winc-typeset/src/block.rs
+index b03766d364409df2512ff4380488fadeb6ae9800..1b45ca94e0d1774654f689cc4b34016f54b75c03 100644
+--- a/crates/winc-typeset/src/block.rs
++++ b/crates/winc-typeset/src/block.rs
+@@ -16,7 +16,7 @@ impl Cx<'_, '_> {
+         out: &mut Out,
+     ) -> Flow {
+         let base = self.base;
+-        let scale = [2.0, 1.5, 1.25, 1.0, 0.875, 0.85][(level as usize).clamp(1, 6) - 1];
++        let scale = self.typography.heading_scales[(level as usize).clamp(1, 6) - 1];
+         let size = base * scale;
+         let color = if level == 6 {
+             self.colors.muted
+@@ -26,15 +26,16 @@ impl Cx<'_, '_> {
+         let para = Para {
+             size,
+             bold: true,
++            heading: true,
+             color,
+-            line: 1.25,
++            line: self.typography.heading_line_height,
+             align: Align::None,
+         };
+         let mut flow = match self.heading_number.take() {
+             Some(number) => self.numbered_heading(&number, inline, x, y, width, para, out),
+             None => self.flow(inline, x, y, width, para, &mut out.items),
+         };
+-        if level <= 2 {
++        if level <= 2 && self.typography.heading_divider {
+             let line_y = y + flow.height + size * 0.3;
+             out.items.push(Item::Fill {
+                 rect: Rect::new(x, line_y, width, 1.0),
+@@ -63,7 +64,7 @@ impl Cx<'_, '_> {
+         para: Para,
+         out: &mut Out,
+     ) -> Flow {
+-        let font = Font::new(self.prose, para.size).bold();
++        let font = self.typography.prose(self.prose, para.size, true);
+         let room = self.frame.measure(font, number) + para.size * 0.5;
+         let room = room.min(width * 0.5).round();
+         let first = out.items.len();
+@@ -111,9 +112,10 @@ impl Cx<'_, '_> {
+     ) -> Flow {
+         let base = self.base;
+         let para = self.body_para(env);
+-        let bar = (base * 0.25).round();
+-        let inner = x + bar + base;
+-        let room = (width - bar - base).max(1.0);
++        let bar = (base * self.typography.blockquote_bar_width).round();
++        let inset = base * self.typography.blockquote_indent;
++        let inner = x + bar + inset;
++        let room = (width - bar - inset).max(1.0);
+         let (bar_color, env) = match alert {
+             Some(alert) => (Colors::alert(self.dark, alert), env),
+             None => (
+@@ -256,8 +258,9 @@ impl Cx<'_, '_> {
+         Para {
+             size: self.base,
+             bold: false,
++            heading: false,
+             color: env.color,
+-            line: 1.5,
++            line: self.typography.line_height,
+             align: Align::None,
+         }
+     }
+diff --git a/crates/winc-typeset/src/code.rs b/crates/winc-typeset/src/code.rs
+index a5f4760c9f084b21f29c4047c51df19390ba7fea..90fd47efb2d8dd3979bb183ddeec1d4625d8a4ee 100644
+--- a/crates/winc-typeset/src/code.rs
++++ b/crates/winc-typeset/src/code.rs
+@@ -24,10 +24,11 @@ impl Cx<'_, '_> {
+         out: &mut Vec<Item>,
+         scrolls: &mut Vec<Scroller>,
+     ) -> Flow {
+-        let pad = self.base;
+-        let size = self.base * 0.85;
+-        let line_h = (size * 1.45).round();
+-        let m = self.frame.metrics(Font::mono(size));
++        let pad = self.base * self.typography.code_padding;
++        let size = self.typography.code_size.unwrap_or(self.base * 0.85);
++        let font = Font::new(self.typography.code_font, size);
++        let line_h = (size * self.typography.code_line_height).round();
++        let m = self.frame.metrics(font);
+         // 行号栏：容得下最大行号的位数，与代码之间隔一个字宽。
+         let count = text.split('\n').count();
+         let gutter = match self.line_numbers {
+@@ -50,6 +51,7 @@ impl Cx<'_, '_> {
+         let mut top = y + pad;
+         let mut first_baseline = None;
+         let row = Row {
++            kind: self.typography.code_font,
+             room: if self.code_wrap { room } else { f32::INFINITY },
+             size,
+             line_h,
+@@ -73,7 +75,7 @@ impl Cx<'_, '_> {
+                     x: code_x - m.cell - w,
+                     baseline,
+                     text: number.into(),
+-                    font: Font::mono(size),
++                    font,
+                     // 行号只作定位参考：不透明度取次要色的 60%（取自调参：浅色、深色主题下都能
+                     // 看清，又明显淡于代码）。
+                     color: self.colors.muted.alpha(self.colors.muted.a * 0.6),
+@@ -138,6 +140,7 @@ impl Cx<'_, '_> {
+             tokens.hash(h);
+             row.room.to_bits().hash(h);
+             row.size.to_bits().hash(h);
++            row.kind.hash(h);
+             row.line_h.to_bits().hash(h);
+         });
+         self.memo.touch(key);
+@@ -178,7 +181,7 @@ impl Cx<'_, '_> {
+         // 字节），没有不连续之处。各段都从整行中截取：按整行整形，与量出的宽度一致（连续的全角
+         // 标点、emoji 之后的间距随上下文变化）。
+         let whole: Arc<str> = chars.iter().collect::<String>().into();
+-        let size = row.size;
++        let font = Font::new(row.kind, row.size);
+         let baseline = |top: f32| top + (row.line_h - row.ascent - row.descent) / 2.0 + row.ascent;
+         let flush = |out: &mut Vec<Item>, run: &mut Run, top: f32| {
+             if !run.range.is_empty() {
+@@ -186,7 +189,7 @@ impl Cx<'_, '_> {
+                     x: run.x,
+                     baseline: baseline(top),
+                     text: TextSlice::new(Arc::clone(&whole), std::mem::take(&mut run.range)),
+-                    font: Font::mono(size),
++                    font,
+                     color: run.color.unwrap_or(text_color),
+                     span: Some(Span {
+                         start: run.start,
+@@ -202,9 +205,7 @@ impl Cx<'_, '_> {
+         let mut run = Run::default();
+         let mut byte = 0;
+         // emoji 序列的宽度记在第一个字符上，其余字符为 0，不会在序列中间折行。
+-        let widths = self
+-            .frame
+-            .advances_in(Font::mono(size), &whole, 0..whole.len());
++        let widths = self.frame.advances_in(font, &whole, 0..whole.len());
+         for (i, &c) in chars.iter().enumerate() {
+             let w = widths[i];
+             if pen + w > row.room && pen > 0.0 {
+@@ -236,7 +237,7 @@ impl Cx<'_, '_> {
+                 x: 0.0,
+                 baseline: baseline(0.0),
+                 text: "".into(),
+-                font: Font::mono(size),
++                font,
+                 color: text_color,
+                 span: Some(Span {
+                     start: self.chars,
+diff --git a/crates/winc-typeset/src/diagram.rs b/crates/winc-typeset/src/diagram.rs
+index ddc0f8e8eed8382fd8f86966723d47b5d95585ee..d995d044330ba86a75d8efa75f2e3fe3e0b83f0a 100644
+--- a/crates/winc-typeset/src/diagram.rs
++++ b/crates/winc-typeset/src/diagram.rs
+@@ -407,6 +407,7 @@ impl Cx<'_, '_> {
+     /// 同 [`Cx::label`]，`bold` 为真时使用粗体。
+     fn styled_label(&mut self, text: &str, size: f32, color: Color, max: f32, bold: bool) -> Label {
+         let para = Para {
++            heading: false,
+             size,
+             bold,
+             color,
+diff --git a/crates/winc-typeset/src/inline.rs b/crates/winc-typeset/src/inline.rs
+index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c966205dfe 100644
+--- a/crates/winc-typeset/src/inline.rs
++++ b/crates/winc-typeset/src/inline.rs
+@@ -7,7 +7,7 @@ use std::ops::Range;
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ 
+-use cpui_render::{Color, Direction, Font, FontKind, Rect};
++use cpui_render::{Color, Direction, Font, Rect};
+ use winc_core::text::shaping::needs_shaping;
+ use winc_preview::markdown::{Align, IMAGE_MARK, Inline, Length, Style};
+ 
+@@ -153,7 +153,7 @@ impl Cx<'_, '_> {
+         let note = style.has(Style::NOTE);
+         let (sup, sub) = (style.has(Style::SUP), style.has(Style::SUB));
+         let size = if code {
+-            para.size * 0.85
++            para.size * self.typography.inline_code_scale
+         } else if note || sup || sub {
+             para.size * 0.75
+         } else if style.has(Style::SMALL) {
+@@ -161,8 +161,12 @@ impl Cx<'_, '_> {
+         } else {
+             para.size
+         };
+-        let mut font = Font::new(if code { FontKind::Mono } else { self.prose }, size);
+-        if !code && (para.bold || style.has(Style::STRONG)) {
++        let mut font = if code {
++            Font::new(self.typography.code_font, size)
++        } else {
++            self.typography.prose(self.prose, size, para.heading)
++        };
++        if !code && !para.heading && (para.bold || style.has(Style::STRONG)) {
+             font = font.bold();
+         }
+         font.italic = style.has(Style::EMPHASIS);
+@@ -522,7 +526,9 @@ impl Cx<'_, '_> {
+             .flatten();
+         let mut top = y;
+         let mut first_baseline = None;
+-        let main = self.frame.metrics(Font::new(self.prose, para.size));
++        let main = self
++            .frame
++            .metrics(self.typography.prose(self.prose, para.size, para.heading));
+         let mut prev_end = 0;
+         for line in lines {
+             // 块文字里：`<br>`、硬换行处换行，自动折行处不插入字符。
+@@ -606,7 +612,7 @@ impl Cx<'_, '_> {
+                     x: pen,
+                     baseline,
+                     text: "".into(),
+-                    font: Font::new(self.prose, para.size),
++                    font: self.typography.prose(self.prose, para.size, para.heading),
+                     color: para.color,
+                     span: Some(Span {
+                         start: self.chars,
+@@ -756,7 +762,10 @@ impl Cx<'_, '_> {
+                     );
+                 }
+             }
+-            if st.flags & Style::UNDERLINE != 0 && end > start {
++            if (st.flags & Style::UNDERLINE != 0
++                || (self.typography.link_underline && st.link != 0))
++                && end > start
++            {
+                 let thick = (st.font.size / 16.0).max(1.0);
+                 out.push(Item::Fill {
+                     rect: Rect::new(start, baseline + st.font.size * 0.12, end - start, thick),
+diff --git a/crates/winc-typeset/src/lib.rs b/crates/winc-typeset/src/lib.rs
+index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6ed7ab3552 100644
+--- a/crates/winc-typeset/src/lib.rs
++++ b/crates/winc-typeset/src/lib.rs
+@@ -9,6 +9,9 @@ use std::hash::Hash;
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ 
++mod typography;
++pub use typography::Typography;
++
+ use cpui_render::{Color, Font, FontKind, Frame, Rect, Stroke};
+ use winc_preview::image::{Picture, Pixels};
+ use winc_preview::markdown::{Alert, Align, Block, Inline, Item as ListItem, SourceMap, Style};
+@@ -139,9 +142,6 @@ fn rounded_frame(rect: Rect, radius: f32) -> Vec<Stroke> {
+     ]
+ }
+ 
+-/// 表格文字与正文字号之比：表格比正文小一级。
+-const TABLE_TEXT: f32 = 0.875;
+-
+ /// 可横向滚动的表格下方为滚动条留出的高度（逻辑像素）。
+ pub const SCROLL_BAR_ROOM: f32 = 10.0;
+ 
+@@ -662,6 +662,8 @@ pub struct Cx<'a, 'f> {
+     pub base: f32,
+     /// 正文的字体种类：应用用 `FontSet::add` 注册的正文字体。
+     pub prose: FontKind,
++    /// Metrics of this document.
++    pub typography: Typography,
+     /// 返回语法标记对应的颜色，用于代码的高亮。
+     pub token: &'a dyn Fn(TokenKind) -> Color,
+     /// 编辑区的底色，图的填充色由它与强调色混合得到。
+@@ -957,6 +959,7 @@ struct Para {
+     size: f32,
+     /// 是否加粗（行内代码不加粗）。
+     bold: bool,
++    heading: bool,
+     color: Color,
+     /// 行高与字号之比。
+     line: f32,
+@@ -966,6 +969,7 @@ struct Para {
+ /// 代码块里一行的排法。
+ #[derive(Clone, Copy)]
+ struct Row {
++    kind: FontKind,
+     /// 一行最宽多少（逻辑像素），再宽就折。
+     room: f32,
+     /// 字号（逻辑像素）。
+@@ -1003,7 +1007,8 @@ impl Cx<'_, '_> {
+         let mut first_baseline = None;
+         let mut below: Option<f32> = None;
+         for block in blocks {
+-            let (margin_top, margin_bottom) = margins(block, self.base, env.depth > 0);
++            let (margin_top, margin_bottom) =
++                self.typography.margins(block, self.base, env.depth > 0);
+             if let Some(below) = below {
+                 top += below.max(margin_top);
+             }
+@@ -1122,7 +1127,7 @@ impl Cx<'_, '_> {
+                     color: self.colors.muted,
+                     ..env
+                 };
+-                let indent = base * 2.0;
++                let indent = base * self.typography.list_indent;
+                 // 列比缩进还窄时宽度不能为负：其中的图表按宽度缩放字号。
+                 let width = (width - indent).max(1.0);
+                 let flow = self.blocks(blocks, x + indent, y, width, env, out);
+@@ -1181,15 +1186,19 @@ impl Cx<'_, '_> {
+     ) {
+         let size = self.base;
+         let baseline = baseline.unwrap_or_else(|| {
+-            let m = self.frame.metrics(Font::new(self.prose, size));
+-            y + (size * 1.5 - m.ascent - m.descent) / 2.0 + m.ascent
++            let m = self
++                .frame
++                .metrics(self.typography.prose(self.prose, size, false));
++            y + (size * self.typography.line_height - m.ascent - m.descent) / 2.0 + m.ascent
+         });
+-        let w = self.frame.measure(Font::new(self.prose, size), marker);
++        let w = self
++            .frame
++            .measure(self.typography.prose(self.prose, size, false), marker);
+         out.push(Item::Text {
+             x: content_x - size * 0.4 - w,
+             baseline,
+             text: marker.into(),
+-            font: Font::new(self.prose, size),
++            font: self.typography.prose(self.prose, size, false),
+             color,
+             span: None,
+         });
+@@ -1251,7 +1260,7 @@ impl Cx<'_, '_> {
+         out: &mut Out,
+     ) -> Flow {
+         let base = self.base;
+-        let indent = base * 2.0;
++        let indent = base * self.typography.list_indent;
+         let content_x = x + indent;
+         let room = (width - indent).max(1.0);
+         let inner = Env {
+@@ -1262,7 +1271,7 @@ impl Cx<'_, '_> {
+         let mut first_baseline = None;
+         for (i, item) in items.iter().enumerate() {
+             if i > 0 {
+-                top += base * LIST_GAP;
++                top += base * self.typography.list_spacing;
+             }
+             // 记号后面没有空格的空项，或光标在记号上、记号随正文显示为原文时：按文字排在列表的
+             // 左边缘，不画圆点、序号和勾选框。
+@@ -1300,7 +1309,7 @@ impl Cx<'_, '_> {
+             }
+             // 空的一项也占一行。
+             top += flow.height.max(if item.blocks.is_empty() {
+-                base * 1.5
++                base * self.typography.line_height
+             } else {
+                 0.0
+             });
+@@ -1318,18 +1327,25 @@ impl Cx<'_, '_> {
+     /// 文字后新段落的位置相同，输入第一个字时内容不移动。
+     fn blank_lines(&mut self, blanks: &[usize], x: f32, y: f32, width: f32, out: &mut Out) -> f32 {
+         let size = self.base;
+-        let m = self.frame.metrics(Font::new(self.prose, size));
++        let m = self
++            .frame
++            .metrics(self.typography.prose(self.prose, size, false));
+         let row = Row {
++            kind: self.prose,
+             room: width.max(size),
+             size,
+-            line_h: (size * 1.5).round(),
++            line_h: (size * self.typography.line_height).round(),
+             ascent: m.ascent,
+             descent: m.descent,
+         };
+         let Some((&source, before)) = blanks.split_last() else {
+             return 0.0;
+         };
+-        let gap = if before.is_empty() { 0.0 } else { size };
++        let gap = if before.is_empty() {
++            0.0
++        } else {
++            size * self.typography.paragraph_spacing
++        };
+         let source = u32::try_from(source).unwrap_or(0);
+         let piece = self.code_piece("", source, &[], row);
+         self.paste(&piece, x, y + gap, source, &mut out.items);
+@@ -1351,9 +1367,6 @@ pub struct Out {
+     pub preview: Option<(u32, f32)>,
+ }
+ 
+-/// 列表相邻两项之间的间距与正文字号之比。
+-const LIST_GAP: f32 = 0.25;
+-
+ /// 分隔线的粗细（逻辑像素）：正文字号的四分之一。
+ fn rule_height(base: f32) -> f32 {
+     (base * 0.25).round()
+@@ -1363,14 +1376,21 @@ fn rule_height(base: f32) -> f32 {
+ ///
+ /// `tight` 为真时在列表项里：段落之间不额外留空，嵌套的列表之前只留出列表项之间的间距。
+ pub fn margins(block: &Block, base: f32, tight: bool) -> (f32, f32) {
+-    match block {
+-        // 项里的文字之后接嵌套的列表时，间距与相邻两项之间相同（见 [`LIST_GAP`]）。
+-        Block::List(..) if tight => (base * LIST_GAP, 0.0),
+-        Block::Paragraph(_) if tight => (0.0, 0.0),
+-        Block::Heading(..) => (base * 1.5, base),
+-        Block::Rule(_) => (base * 1.5, base * 1.5),
+-        Block::Footnote(..) => (0.0, base * 0.5),
+-        _ => (0.0, base),
++    Typography::default().margins(block, base, tight)
++}
++impl Typography {
++    /// Vertical margins, in logical pixels.
++    pub fn margins(&self, block: &Block, base: f32, tight: bool) -> (f32, f32) {
++        match block {
++            // 项里的文字之后接嵌套的列表时，间距与相邻两项之间相同。
++            Block::List(..) if tight => (base * self.list_spacing, 0.0),
++            Block::Paragraph(_) if tight => (0.0, 0.0),
++            Block::Heading(..) => (base * self.heading_before, base * self.heading_after),
++            Block::Paragraph(_) => (0.0, base * self.paragraph_spacing),
++            Block::Rule(_) => (base * 1.5, base * 1.5),
++            Block::Footnote(..) => (0.0, base * 0.5),
++            _ => (0.0, base),
++        }
+     }
+ }
+ 
+diff --git a/crates/winc-typeset/src/memo.rs b/crates/winc-typeset/src/memo.rs
+index bcce5b1b00f8da93561effff7e8a9ffc6087338c..e39c7948245720584f24bc53578b56a9c0d003cd 100644
+--- a/crates/winc-typeset/src/memo.rs
++++ b/crates/winc-typeset/src/memo.rs
+@@ -233,6 +233,7 @@ impl Para {
+             v.to_bits().hash(h);
+         }
+         self.bold.hash(h);
++        self.heading.hash(h);
+         self.align.hash(h);
+     }
+ }
+diff --git a/crates/winc-typeset/src/raw.rs b/crates/winc-typeset/src/raw.rs
+index e0dd61ad5ce689711fa216d5e6a5b3311b265c15..bcce5d6e72fd58b4bb3a80596a4afaf50387276f 100644
+--- a/crates/winc-typeset/src/raw.rs
++++ b/crates/winc-typeset/src/raw.rs
+@@ -209,6 +209,7 @@ impl Cx<'_, '_> {
+         let line_h = (size * 1.45).round();
+         let m = self.frame.metrics(Font::mono(size));
+         let row = Row {
++            kind: FontKind::Mono,
+             room: width.max(size),
+             size,
+             line_h,
+@@ -254,6 +255,7 @@ impl Cx<'_, '_> {
+         let size = self.base * 0.85;
+         let m = self.frame.metrics(Font::mono(size));
+         let row = Row {
++            kind: FontKind::Mono,
+             room: width.max(size),
+             size,
+             line_h: (size * 1.45).round(),
+@@ -305,15 +307,18 @@ impl Cx<'_, '_> {
+         let blanks = blanks(raw);
+         let text = block.get(leaf.clone()).unwrap_or_default();
+         let text = &text[..text.trim_end().len()];
+-        let pad = self.base;
+-        let size = self.base * 0.85;
+-        let m = self.frame.metrics(Font::mono(size));
++        let pad = self.base * self.typography.code_padding;
++        let size = self.typography.code_size.unwrap_or(self.base * 0.85);
++        let m = self
++            .frame
++            .metrics(Font::new(self.typography.code_font, size));
+         let room = (width - pad * 2.0).max(size);
+         let code_x = x + pad;
+         let row = Row {
++            kind: self.typography.code_font,
+             room: if nowrap { f32::INFINITY } else { room },
+             size,
+-            line_h: (size * 1.45).round(),
++            line_h: (size * self.typography.code_line_height).round(),
+             ascent: m.ascent,
+             descent: m.descent,
+         };
+diff --git a/crates/winc-typeset/src/table.rs b/crates/winc-typeset/src/table.rs
+index 7a6c95103432c58f17b5559702bea9e5e98b5886..06310c9b4b9a3db63823034346b310caf865506c 100644
+--- a/crates/winc-typeset/src/table.rs
++++ b/crates/winc-typeset/src/table.rs
+@@ -17,9 +17,13 @@ impl Cx<'_, '_> {
+         scrolls: &mut Vec<Scroller>,
+     ) -> Flow {
+         // 表格的字号比正文小一级（正文 16 时为 14），表格内信息密度更高；内边距和行高随之缩放。
+-        let base = (self.base * TABLE_TEXT).round();
++        let style = self.typography;
++        let base = (self.base * style.table_scale).round();
+         let first_item = out.len();
+-        let (pad_x, pad_y) = ((base * 0.8125).round(), (base * 0.5).round());
++        let (pad_x, pad_y) = (
++            (base * 0.8125).round(),
++            (base * style.table_padding).round(),
++        );
+         let cols = rows
+             .iter()
+             .map(Vec::len)
+@@ -35,8 +39,9 @@ impl Cx<'_, '_> {
+         let para = |header: bool, col: usize| Para {
+             size: base,
+             bold: header,
++            heading: false,
+             color: env.color,
+-            line: 1.5,
++            line: style.table_line_height,
+             align: aligns.get(col).copied().unwrap_or(Align::None),
+         };
+         let live = self.caret_cell();
+@@ -45,9 +50,10 @@ impl Cx<'_, '_> {
+         let raw_row = |room: f32, cx: &mut Self| {
+             let m = cx.frame.metrics(Font::mono(mono));
+             Row {
++                kind: FontKind::Mono,
+                 room: room.max(mono),
+                 size: mono,
+-                line_h: (base * 1.5).round(),
++                line_h: (base * style.table_line_height).round(),
+                 ascent: m.ascent,
+                 descent: m.descent,
+             }
+@@ -111,7 +117,7 @@ impl Cx<'_, '_> {
+                 }
+                 cell_x += w;
+             }
+-            let row_h = row_h.max(base * 1.5) + pad_y * 2.0;
++            let row_h = row_h.max(base * style.table_line_height) + pad_y * 2.0;
+             // 表头铺底色（上方两角与外框同为圆角），与正文各行区分；正文各行之间只有横线。
+             if head && r == 0 {
+                 out.insert(
+diff --git a/crates/winc-typeset/src/typography.rs b/crates/winc-typeset/src/typography.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa3a5c1378f63a516888c0f5c0f7ffa8adcc9daf
+--- /dev/null
++++ b/crates/winc-typeset/src/typography.rs
+@@ -0,0 +1,127 @@
++use cpui_render::{Font, FontKind, FontWeight};
++use std::hash::{Hash, Hasher};
++
++/// Resolved layout settings shared by measurement, painting and hit testing.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Typography {
++    /// Body line height (×).
++    pub line_height: f32,
++    /// Letter spacing (px).
++    pub letter_spacing: f32,
++    /// Paragraph spacing (em).
++    pub paragraph_spacing: f32,
++    /// Body weight.
++    pub font_weight: f32,
++    /// Heading weight.
++    pub heading_font_weight: f32,
++    /// Heading line height (×).
++    pub heading_line_height: f32,
++    /// Space before headings (em).
++    pub heading_before: f32,
++    /// Space after headings (em).
++    pub heading_after: f32,
++    /// Code block size.
++    pub code_size: Option<f32>,
++    /// Code block line height (×).
++    pub code_line_height: f32,
++    /// Code padding (em).
++    pub code_padding: f32,
++    /// Inline code scale.
++    pub inline_code_scale: f32,
++    /// List indent (em).
++    pub list_indent: f32,
++    /// List spacing (em).
++    pub list_spacing: f32,
++    /// Table font scale.
++    pub table_scale: f32,
++    /// Table line height (×).
++    pub table_line_height: f32,
++    /// Cell vertical padding (em).
++    pub table_padding: f32,
++    /// Quote bar width (em).
++    pub blockquote_bar_width: f32,
++    /// Quote indent (em).
++    pub blockquote_indent: f32,
++
++    /// Code font stack, shared by inline and fenced code.
++    pub code_font: FontKind,
++    /// H1 through H6 relative to body text.
++    pub heading_scales: [f32; 6],
++    /// Draw rules below H1 and H2.
++    pub heading_divider: bool,
++    /// Underline links even without explicit markup.
++    pub link_underline: bool,
++}
++impl Default for Typography {
++    fn default() -> Self {
++        Self {
++            line_height: 1.5,
++            letter_spacing: 0.0,
++            paragraph_spacing: 1.0,
++            font_weight: 400.0,
++            heading_font_weight: 700.0,
++            heading_line_height: 1.25,
++            heading_before: 1.5,
++            heading_after: 1.0,
++            code_size: None,
++            code_line_height: 1.45,
++            code_padding: 1.0,
++            inline_code_scale: 0.85,
++            list_indent: 2.0,
++            list_spacing: 0.25,
++            table_scale: 0.875,
++            table_line_height: 1.5,
++            table_padding: 0.5,
++            blockquote_bar_width: 0.25,
++            blockquote_indent: 1.0,
++
++            code_font: FontKind::Mono,
++            heading_scales: [2., 1.5, 1.25, 1., 0.875, 0.85],
++            heading_divider: true,
++            link_underline: false,
++        }
++    }
++}
++impl Typography {
++    /// Include every layout input in the paragraph cache key.
++    pub fn hash_into(&self, h: &mut impl Hasher) {
++        for x in [
++            self.line_height,
++            self.letter_spacing,
++            self.paragraph_spacing,
++            self.font_weight,
++            self.heading_font_weight,
++            self.heading_line_height,
++            self.heading_before,
++            self.heading_after,
++            self.code_line_height,
++            self.code_padding,
++            self.inline_code_scale,
++            self.list_indent,
++            self.list_spacing,
++            self.table_scale,
++            self.table_line_height,
++            self.table_padding,
++            self.blockquote_bar_width,
++            self.blockquote_indent,
++        ] {
++            x.to_bits().hash(h);
++        }
++        self.code_size.map(f32::to_bits).hash(h);
++        self.heading_scales.map(f32::to_bits).hash(h);
++        self.heading_divider.hash(h);
++        self.link_underline.hash(h);
++        self.code_font.hash(h);
++    }
++    /// Build the same font for measured runs and composition text.
++    pub fn prose(&self, kind: FontKind, size: f32, heading: bool) -> Font {
++        let weight = if heading {
++            self.heading_font_weight
++        } else {
++            self.font_weight
++        };
++        Font::new(kind, size)
++            .weight(FontWeight(weight.round() as u16))
++            .letter_spacing(self.letter_spacing)
++    }
++}

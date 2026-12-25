@@ -20,9 +20,49 @@ filenames and contents. A failure reports the first conflicting patch.
 | 11-floating-plugin-settings | Edit dimensions, limits and opacity in plugin details. |
 | 12-bundled-plugins | Enable packaged built-ins by default. Prefer development checkouts, then the newest compatible version, with ties going to built-ins. |
 | 13-windows-terminal-path | Stop at the first UTF-16 terminator when reading registry PATH values for Windows terminals. |
+| 14-markdown-typography | Configure native Markdown typography, page layout, headings, code, lists, tables, quotes and links. |
 
 Later patches can depend on earlier ones. In particular, the floating page host
 uses the opacity and shortcut changes, and the terminal builds on that host.
+
+## Markdown typography
+
+Use Settings → Markdown for the native preview and editable Markdown view.
+Existing profiles keep their defaults. The following example shows optional
+overrides in the user configuration.
+
+```json
+{
+  "markdown": {
+    "lineHeight": 1.8,
+    "fontWeight": 400,
+    "letterSpacing": 0.3,
+    "paragraphSpacing": 1,
+    "maxWidth": 1000,
+    "padding": 32,
+    "heading": {
+      "scales": [1.8, 1.5, 1.25, 1.1, 1, 0.9],
+      "fontWeight": 600,
+      "lineHeight": 1.4,
+      "before": 1.5,
+      "after": 1,
+      "divider": true
+    },
+    "code": { "font": "Consolas", "size": 15, "lineHeight": 1.5, "padding": 1 },
+    "inlineCode": { "scale": 0.85 },
+    "list": { "indent": 2, "spacing": 0.25 },
+    "table": { "scale": 0.875, "lineHeight": 1.5, "padding": 0.5 },
+    "blockquote": { "barWidth": 0.25, "indent": 1 },
+    "link": { "underline": true }
+  }
+}
+```
+
+Page padding, maximum width, letter spacing and code size use logical pixels.
+Line heights and scales are multipliers. Block spacing and indents scale with
+the body size. Table padding scales with the cell font and applies vertically.
+Clear `maxWidth` to use the `textWidth` preset. Auto is one step below the
+minimum for page padding, maximum width and code size.
 
 ## Adding a change
 
@@ -38,7 +78,7 @@ changes. Replace the example filename with the next number and a specific name.
 
 ```sh
 git diff --check
-git diff --binary --full-index --no-renames --src-prefix=a/ --dst-prefix=b/ --output=../../patches/14-example.patch
+git diff --binary --full-index --no-renames --src-prefix=a/ --dst-prefix=b/ --output=../../patches/15-example.patch
 ```
 
 For an existing feature, edit its patch and rerun the Python command to check
