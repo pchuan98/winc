@@ -97,14 +97,14 @@ if __name__ == "__main__":
         args.version,
     ):
         parser.error("Expected a package version such as 0.3.1031 or 0.3.1031-rc.1")
-    source = patched_source()
-    version = args.version or (source / "VERSION").read_text(encoding="utf-8").strip()
-    if "host: x86_64-pc-windows-" not in subprocess.check_output(["rustc", "-vV"], cwd=source, text=True):
-        raise SystemExit("Expected a Windows x64 Rust toolchain")
-    manifests = manifest_hashes(root / "plugins")
-    env = dict(os.environ, WINC_BUNDLED_MANIFESTS=",".join(manifests.values()))
-    subprocess.run(["cargo", "build", "--release", "--locked", "-p", "winc", "-p", "winc-pty"],
-                   cwd=source, env=env, check=True)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=output.parent) as tmp:
-        pack(Path(tmp), source, version, manifests)
+    with patched_source() as source:
+        version = args.version or (source / "VERSION").read_text(encoding="utf-8").strip()
+        if "host: x86_64-pc-windows-" not in subprocess.check_output(["rustc", "-vV"], cwd=source, text=True):
+            raise SystemExit("Expected a Windows x64 Rust toolchain")
+        manifests = manifest_hashes(root / "plugins")
+        env = dict(os.environ, WINC_BUNDLED_MANIFESTS=",".join(manifests.values()))
+        subprocess.run(["cargo", "build", "--release", "--locked", "-p", "winc", "-p", "winc-pty"],
+                       cwd=source, env=env, check=True)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output.parent) as tmp:
+            pack(Path(tmp), source, version, manifests)

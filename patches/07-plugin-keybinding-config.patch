@@ -1,17 +1,20 @@
 diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
-index 702d57f12fbe9cb6543aacff51b88128ac21ab31..1678ba55e788bee36f215cb6300578d9de6ac704 100644
+index 6fe2ae22174a9053f0903254c4b7a68eb2766ca2..233c96d14985d1a24a77c534b9f417a9cf7525b3 100644
 --- a/crates/winc-app/src/app/settings/adopt.rs
 +++ b/crates/winc-app/src/app/settings/adopt.rs
-@@ -93,3 +93,4 @@ impl App {
+@@ -100,6 +100,7 @@ impl App {
+             old.remote_enabled != new.remote_enabled && new.remote_enabled != Some(true);
+         let plugins = old.plugins_enabled != new.plugins_enabled
+             || old.plugins_confirm_enable != new.plugins_confirm_enable
 +            || old.floating_windows != new.floating_windows
              || old.plugins_active != new.plugins_active
              || old.plugins_settings != new.plugins_settings
              || old.plugins_dev != new.plugins_dev
 diff --git a/crates/winc-config/plugin.schema.json b/crates/winc-config/plugin.schema.json
-index 93b7fc3345a1b2105563fb5ce3067a72d88a14bd..b5fbaccd8b9f159b5abf0229e7f9fee7e75a2e86 100644
+index d1cd9c26fd32ada4fc830c1a2e4597a6bac25967..c4627d6d7bb95c1c3f0982a487cfcdc7ac78a7bc 100644
 --- a/crates/winc-config/plugin.schema.json
 +++ b/crates/winc-config/plugin.schema.json
-@@ -2168,6 +2168,22 @@
+@@ -3133,6 +3133,22 @@
          }
        ],
        "properties": {
@@ -32,13 +35,13 @@ index 93b7fc3345a1b2105563fb5ce3067a72d88a14bd..b5fbaccd8b9f159b5abf0229e7f9fee7
 +          "additionalProperties":false
 +        },
          "command": {
-           "description": "Command to run: a plugin command id, a Winc command, snippet:<plugin>.<name>, dialog:<plugin>.<dialog>, page:<plugin>.<page> or main:<plugin>.<action>. Pages and actions must belong to this plugin.",
+           "description": "Command to run: a plugin command id, a Winc command, snippet:<plugin>.<name>, dialog:<plugin>.<dialog>, page:<plugin>.<page>, main:<plugin>.<action> or picker:<plugin>.<source>. Pages, actions and Quick Open sources must belong to this plugin.",
            "type": "string",
 diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
-index b515aa0b5f9015800bcc5034b6e1d4964158d84a..081ee5a5ae87f7844c1cdd5615ff9c98d967ef60 100644
+index 86ca746fd08edc0f7e577d364ba54dad6697e36a..bf3d8a90d11cfb2e3b015bc74299292baafb431e 100644
 --- a/crates/winc-config/src/config.rs
 +++ b/crates/winc-config/src/config.rs
-@@ -471,6 +471,10 @@ pub struct Config {
+@@ -513,6 +513,10 @@ pub struct Config {
      pub keymap: Option<String>,
      /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
      pub shortcuts: BTreeMap<String, Vec<String>>,
@@ -101,10 +104,10 @@ index 33777ab8fc5d148db17d8e2879b35fcfa446774c..e11141e4c98ee2c3a9fd2658c4cdf8e1
          key: "keymap",
          hint: Hint::String,
 diff --git a/crates/winc-config/src/plugin/keys.rs b/crates/winc-config/src/plugin/keys.rs
-index 5a835ad4f026e8020ac095839578323091caff28..19dc43e8ac1d64939edd95cf0b65aca65c0e6244 100644
+index eebaa25f1ada227f9167a19cd0648262c6095c7a..9af43113ba2d26066a3cbf9da986939043a3dda1 100644
 --- a/crates/winc-config/src/plugin/keys.rs
 +++ b/crates/winc-config/src/plugin/keys.rs
-@@ -151,6 +151,8 @@ pub const SNIPPET_ANY_LANGUAGE: &[&str] = &["*"];
+@@ -180,6 +180,8 @@ pub const SNIPPET_ANY_LANGUAGE: &[&str] = &["*"];
  
  /// 快捷键条目的键。
  pub const KEYBINDING_FIELDS: &[&str] = &[
@@ -114,7 +117,7 @@ index 5a835ad4f026e8020ac095839578323091caff28..19dc43e8ac1d64939edd95cf0b65aca6
      "snippet",
      "steps",
 diff --git a/crates/winc-config/src/plugin/snippets.rs b/crates/winc-config/src/plugin/snippets.rs
-index cf0cc2f8f777d37237217e5c20ae9a9c71352292..659b9861759e9c086063e6c768b66a18e93b2462 100644
+index f6ecfedd7f7156c1ea23ec08a1483b86617e4bf8..7e287a94ed871d961685131aa563a76c258bee89 100644
 --- a/crates/winc-config/src/plugin/snippets.rs
 +++ b/crates/winc-config/src/plugin/snippets.rs
 @@ -36,6 +36,10 @@ impl SnippetFile {
@@ -128,7 +131,7 @@ index cf0cc2f8f777d37237217e5c20ae9a9c71352292..659b9861759e9c086063e6c768b66a18
      /// 按键或组合键。
      pub key: String,
      /// 适用语言，未指定时适用于所有语言。
-@@ -197,7 +201,13 @@ impl Keybinding {
+@@ -206,7 +210,13 @@ impl Keybinding {
          let when = When::parse(item, notes)?;
          when.check_settings(scope.settings)
              .map_err(|issue| issue.at("when"))?;

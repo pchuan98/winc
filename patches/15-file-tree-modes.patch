@@ -1,0 +1,477 @@
+diff --git a/crates/winc-app/src/app/hits.rs b/crates/winc-app/src/app/hits.rs
+index 86fba08e92371055aeae02afda6c55bfc2f38e76..03d3e720457da724e05232417fb90880d22edcd8 100644
+--- a/crates/winc-app/src/app/hits.rs
++++ b/crates/winc-app/src/app/hits.rs
+@@ -155,6 +155,7 @@ pub struct Hits {
+     pub(crate) crumbs: Vec<(Rect, usize)>,
+     /// 文件树工具栏各按钮的位置，绘制时填入，点击时使用。
+     pub(crate) tree_tools: Vec<(Rect, TreeTool)>,
++    pub(crate) file_views: Vec<(Rect, winc_layout::SidebarView)>,
+     /// 工具栏收起后「⋯」按钮的位置；所有按钮都放得下时为 `None`。
+     pub(crate) tree_more: Option<Rect>,
+     /// 鼠标所在的文件树行的位置，文件详情的悬停提示对着它；不在文件树的行上时为 `None`。
+@@ -329,6 +330,7 @@ impl Hits {
+             crumb_key,
+             crumbs,
+             tree_tools,
++            file_views,
+             tree_more,
+             tree_hovered,
+             name_tip,
+@@ -428,6 +430,7 @@ impl Hits {
+         *crumb_key = None;
+         crumbs.clear();
+         tree_tools.clear();
++        file_views.clear();
+         *tree_more = None;
+         *tree_hovered = None;
+         *name_tip = None;
+diff --git a/crates/winc-app/src/app/input/mouse/regions.rs b/crates/winc-app/src/app/input/mouse/regions.rs
+index ccb2a42768883e246dcafb72afd44e361863b8de..0f57061898e6bb4a6b5d915361f02d64085b807f 100644
+--- a/crates/winc-app/src/app/input/mouse/regions.rs
++++ b/crates/winc-app/src/app/input/mouse/regions.rs
+@@ -600,9 +600,14 @@ impl App {
+         // 点击切换按钮：已在该页时也把焦点交给它（文件树或搜索输入框）。
+         if let Some(view) = self.sidebar_tab_at(x, y) {
+             match view {
+-                SidebarView::Files => self.show_files(),
++                SidebarView::Files => self.show_files_tab(),
+                 SidebarView::Search => self.show_global_search(false, None),
+                 SidebarView::Commit => self.show_commit(),
++                SidebarView::Plugin(id)
++                    if self.file_views().contains(&id) && self.panels.sidebar.view == view =>
++                {
++                    self.show_files()
++                }
+                 SidebarView::Plugin(id) => self.show_plugin_view(id),
+             }
+ 
+diff --git a/crates/winc-app/src/app/input/mouse/target.rs b/crates/winc-app/src/app/input/mouse/target.rs
+index f7952cbb2501cea2571ba21764490a75a56000c3..8a2650db41289c23c57be8a49a5ca47a3add67ab 100644
+--- a/crates/winc-app/src/app/input/mouse/target.rs
++++ b/crates/winc-app/src/app/input/mouse/target.rs
+@@ -127,6 +127,7 @@ impl App {
+         client.extend(self.background_tab_controls());
+         client.extend(self.pane_divider_grips());
+         client.extend(self.sidebar_tabs().map(|(r, _)| r));
++        client.extend(self.hits.file_views.iter().map(|(r, _)| *r));
+         client.extend(self.hits.tree_tools.iter().map(|(r, _)| *r));
+         client.extend(self.hits.terminal.iter().map(|(r, _)| *r));
+         client.extend(self.hits.terminal_groups.iter().flatten().map(|(r, _)| *r));
+diff --git a/crates/winc-app/src/app/plugins/code/spec.rs b/crates/winc-app/src/app/plugins/code/spec.rs
+index 3e5d652ab74525e8833deeca23669d641b98f1ac..b658704b9b61a379ef7f0b3ded2c58bc20bd75ea 100644
+--- a/crates/winc-app/src/app/plugins/code/spec.rs
++++ b/crates/winc-app/src/app/plugins/code/spec.rs
+@@ -39,6 +39,7 @@ pub(in crate::app) struct CodePage {
+     pub(in crate::app) preview: Option<winc_config::plugin::Preview>,
+     /// 是否显示在侧栏中。
+     pub(in crate::app) sidebar: bool,
++    pub(in crate::app) file_tree: bool,
+     /// 侧栏页面显示图标的条件：项目中存在其中之一的路径，`None` 时总是显示。
+     pub(in crate::app) project_files: Option<Vec<String>>,
+     /// 是否作为收缩栏显示在文件视图底部。
+@@ -198,6 +199,7 @@ pub(in crate::app) fn resolve(
+                 open_with_only: page.open_with_only,
+                 preview: page.preview.clone(),
+                 sidebar: page.sidebar,
++                file_tree: page.file_tree,
+                 project_files: page.project_files.clone(),
+                 section: page.section,
+                 panel: page.panel,
+diff --git a/crates/winc-app/src/app/plugins/file_pages.rs b/crates/winc-app/src/app/plugins/file_pages.rs
+index b13b73fddd402e9f0f5154a03481c952a853842d..ce0c27f5a018535546d97d8f662c50575560d105 100644
+--- a/crates/winc-app/src/app/plugins/file_pages.rs
++++ b/crates/winc-app/src/app/plugins/file_pages.rs
+@@ -467,6 +467,7 @@ impl App {
+                 open_with_only: false,
+                 preview: None,
+                 sidebar: false,
++                file_tree: false,
+                 project_files: None,
+                 section: false,
+                 panel: false,
+diff --git a/crates/winc-app/src/app/plugins/pages.rs b/crates/winc-app/src/app/plugins/pages.rs
+index 918ff2f8c8b6442e261d9b0fa5a6bd77d9d3f590..e69bf4b4adaee640e31d82e4c23d1a63c0f9b918 100644
+--- a/crates/winc-app/src/app/plugins/pages.rs
++++ b/crates/winc-app/src/app/plugins/pages.rs
+@@ -737,6 +737,8 @@ pub(crate) struct PluginPages {
+     pub(super) reported: Option<(DocumentId, Arc<str>)>,
+     /// 按声明顺序排列的侧栏视图和各视图的页面。
+     pub(super) sidebar_views: Vec<winc_layout::SidebarView>,
++    pub(super) file_views: Vec<u32>,
++    pub(super) last_file_view: Option<u32>,
+     /// 编辑区右边的面板。
+     pub(super) panel: super::panel::PanelState,
+     /// 按视图序号查找插件标识和页面声明。
+diff --git a/crates/winc-app/src/app/plugins/sidebar_pages.rs b/crates/winc-app/src/app/plugins/sidebar_pages.rs
+index bb95cceab207623c217ca1b478cdafed1e683c3a..bd2961aadad9978e303ccc60610fb28897069816 100644
+--- a/crates/winc-app/src/app/plugins/sidebar_pages.rs
++++ b/crates/winc-app/src/app/plugins/sidebar_pages.rs
+@@ -56,6 +56,37 @@ impl App {
+             .map_or(&[], |p| p.pages.sidebar_views.as_slice())
+     }
+ 
++    pub(crate) fn file_views(&self) -> &[u32] {
++        self.plugins.as_ref().map_or(&[], |p| &p.pages.file_views)
++    }
++
++    pub(crate) fn sidebar_tab(&self, view: SidebarView) -> SidebarView {
++        match view {
++            SidebarView::Plugin(id) if self.file_views().contains(&id) => SidebarView::Files,
++            _ => view,
++        }
++    }
++
++    pub(in crate::app) fn show_files_tab(&mut self) {
++        if let Some(id) = self.plugins.as_ref().and_then(|p| p.pages.last_file_view) {
++            self.show_plugin_view(id);
++        } else {
++            self.show_files();
++        }
++    }
++
++    pub(in crate::app) fn remember_file_view(&mut self, view: SidebarView) {
++        if let Some(plugins) = &mut self.plugins {
++            match view {
++                SidebarView::Files => plugins.pages.last_file_view = None,
++                SidebarView::Plugin(id) if plugins.pages.file_views.contains(&id) => {
++                    plugins.pages.last_file_view = Some(id);
++                }
++                _ => {}
++            }
++        }
++    }
++
+     /// 内置视图数量只取决于仓库状态。
+     pub(in crate::app) fn sidebar_view_count(&self) -> usize {
+         winc_layout::BASE_VIEWS.len()
+@@ -79,6 +110,7 @@ impl App {
+     /// 指针所在的侧栏视图。
+     pub(in crate::app) fn sidebar_tab_at(&self, x: f32, y: f32) -> Option<SidebarView> {
+         self.sidebar_tabs()
++            .chain(self.hits.file_views.iter().copied())
+             .find_map(|(rect, view)| rect.contains(x, y).then_some(view))
+     }
+ 
+@@ -488,6 +520,7 @@ impl App {
+                 .map(|(id, (plugin, spec))| ((plugin, spec.id), id))
+                 .collect();
+             pages.sidebar_views.clear();
++            pages.file_views.clear();
+             let found = plugins.interface.root_names(self.editor.root());
+             let shown = |page: &code::CodePage| {
+                 page.sidebar
+@@ -505,9 +538,16 @@ impl App {
+                             id
+                         });
+                     pages.views.insert(id, (plugin.clone(), spec.clone()));
+-                    pages.sidebar_views.push(SidebarView::Plugin(id));
++                    if spec.file_tree {
++                        pages.file_views.push(id);
++                    } else {
++                        pages.sidebar_views.push(SidebarView::Plugin(id));
++                    }
+                 }
+             }
++            pages.last_file_view = pages
++                .last_file_view
++                .filter(|id| pages.file_views.contains(id));
+             let kept = |open: &PluginPage| pages.view_of(&open.plugin, &open.page).is_some();
+             gone = (pages.iter())
+                 .filter(|open| open.sidebar && !kept(open))
+@@ -521,7 +561,9 @@ impl App {
+             self.close_sidebar_page(doc);
+         }
+         let view = self.panels.sidebar.view;
+-        if matches!(view, SidebarView::Plugin(_)) && !self.contributed_views().contains(&view) {
++        if let SidebarView::Plugin(id) = view
++            && self.plugin_view_page(id).is_none()
++        {
+             self.set_sidebar_view(SidebarView::Files);
+             if lost_focus {
+                 self.set_focus(Focus::Tree);
+diff --git a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
+index 02614cc0ab174047d7e0f11e78630e16b38bfcd2..18bcdbd5c9be64d4ebf279ee32d357c687bbfdee 100644
+--- a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
++++ b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
+@@ -430,3 +430,65 @@ fn floating_live_pty_roundtrip() {
+         std::thread::sleep(std::time::Duration::from_millis(25));
+     }
+ }
++
++#[test]
++fn file_tree_pages_switch_in_the_files_header() {
++    use winc_layout::SidebarView;
++    let dir = sample_folder("plugin-files-mode");
++    let plugins = dir.join("plugins");
++    let text = r#"{
++        "id":"acme.mode","name":"Mode","version":"1.0.0","winc":">=0.2.0",
++        "type":"code","permissions":[{"kind":"process","command":"python"}],
++        "main":{"command":"python main.py"},
++        "contributes":{"pages":[
++            {"id":"tree","title":"Tree","where":"fileTree","when":{"projectFiles":["**/*.slnx"]}},
++            {"id":"info","title":"Info","where":"sidebar"}
++        ]}
++    }"#;
++    manifest(&plugins, "mode", text);
++    let plugin = winc_config::plugin::Plugin::parse(text, "0.4.0").unwrap();
++    let mut app = app_with(&dir.join("short.rs"), false);
++    app.config.plugins_enabled = Some(true);
++    app.config.plugins_active.insert("acme.mode".into(), true);
++    app.state
++        .approve_plugin("acme.mode", "1.0.0", &plugin.permissions);
++    reload_plugins(&mut app, &plugins);
++    app.close_settings();
++    app.code_fake_start("acme.mode", "python main.py");
++    app.show_files();
++    app.load_plugin_root();
++    paint(&mut app);
++    assert!(app.hits.file_views.is_empty());
++    std::fs::write(dir.join("Demo.slnx"), "<Solution/>").unwrap();
++    app.load_plugin_root();
++    paint(&mut app);
++    let (button, view) = app.hits.file_views[0];
++    assert!(
++        app.layout
++            .sidebar_header
++            .contains(button.x + 1., button.y + 1.)
++    );
++    assert!(!app.sidebar_tabs().any(|(_, v)| v == view));
++    assert!(
++        app.sidebar_tabs()
++            .any(|(_, v)| matches!(v, SidebarView::Plugin(_)))
++    );
++    let center = |r: cpui_render::Rect| (r.x + r.w / 2., r.y + r.h / 2.);
++    click(&mut app, center(button));
++    paint(&mut app);
++    assert_eq!(app.panels.sidebar.view, view);
++    assert_eq!(app.sidebar_tab(view), SidebarView::Files);
++    assert!(app.shown_sidebar_page().is_some());
++    app.set_sidebar_view(SidebarView::Search);
++    paint(&mut app);
++    let files = app.sidebar_tabs().next().unwrap().0;
++    click(&mut app, center(files));
++    paint(&mut app);
++    assert_eq!(app.panels.sidebar.view, view);
++    let back = app.hits.file_views[0].0;
++    click(&mut app, center(back));
++    paint(&mut app);
++    assert_eq!(app.panels.sidebar.view, SidebarView::Files);
++    assert!(app.shown_sidebar_page().is_none());
++    delete_for_test(&dir).unwrap();
++}
+diff --git a/crates/winc-app/src/app/workspace/global.rs b/crates/winc-app/src/app/workspace/global.rs
+index b988c696ce09788ef9269d66ef3bc8752ab744e2..5db6e1f3a9d3561378a3ff73d8047146865d9a7c 100644
+--- a/crates/winc-app/src/app/workspace/global.rs
++++ b/crates/winc-app/src/app/workspace/global.rs
+@@ -531,6 +531,7 @@ impl App {
+             return;
+         }
+ 
++        self.remember_file_view(view);
+         self.blur_sidebar_page();
+         let from = std::mem::replace(&mut self.panels.sidebar.view, view);
+         self.panels.sidebar.view_slide = self
+@@ -568,10 +569,12 @@ impl App {
+     /// 切换文件侧栏的显示与隐藏（`⌘1` / `Alt+1`、`⇧⌘E`）：侧栏已显示文件树时收起侧栏，
+     /// 否则切换到文件树并聚焦。
+     pub(in crate::app) fn toggle_files(&mut self) {
+-        if self.panels.sidebar.visible && self.panels.sidebar.view == SidebarView::Files {
++        if self.panels.sidebar.visible
++            && self.sidebar_tab(self.panels.sidebar.view) == SidebarView::Files
++        {
+             self.toggle_sidebar();
+         } else {
+-            self.show_files();
++            self.show_files_tab();
+             self.remember_session();
+         }
+     }
+diff --git a/crates/winc-app/src/view/workspace/panel.rs b/crates/winc-app/src/view/workspace/panel.rs
+index 7db12e64d91efe43ed7d3dbe03ee9bbcc5c51190..369f47b81a6428f95d3e60afe532fa6505515a7b 100644
+--- a/crates/winc-app/src/view/workspace/panel.rs
++++ b/crates/winc-app/src/view/workspace/panel.rs
+@@ -56,12 +56,13 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
+     // 凸起的那一段：切换视图时从上一个视图的位置滑过来（`Sidebar::view_slide`），先绘制，
+     // 图标压在上面。
+     let at = |view: SidebarView| tabs.clone().find(|t| t.1 == view).map(|t| t.0);
+-    if let Some(to) = at(app.panels.sidebar.view) {
++    let active = app.sidebar_tab(app.panels.sidebar.view);
++    if let Some(to) = at(active) {
+         let slot = match app
+             .panels
+             .sidebar
+             .view_slide
+-            .and_then(|(from, clock)| Some((at(from)?, clock)))
++            .and_then(|(from, clock)| Some((at(app.sidebar_tab(from))?, clock)))
+         {
+             Some((from, clock)) => Rect::new(clock.between(from.x, to.x), to.y, to.w, to.h),
+             None => to,
+@@ -71,7 +72,7 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
+     }
+ 
+     for (rect, view) in tabs {
+-        let on = app.panels.sidebar.view == view;
++        let on = active == view;
+         let hovered = app.pointer.hover == Hover::ViewTab(view);
+         // 图标外圈（改动小圆点的隔圈）用这一段的底色。
+         let base = if on {
+@@ -1391,12 +1392,21 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
+         }
+         Hover::TabList => Some((app.tabs.list?, t!("workspace-tip-all-tabs").to_owned())),
+         Hover::ViewTab(view) => {
+-            let rect = app.sidebar_tabs().find(|(_, v)| *v == view)?.0;
++            let rect = app
++                .sidebar_tabs()
++                .chain(app.hits.file_views.iter().copied())
++                .find(|(_, v)| *v == view)?
++                .0;
+             let label = match (view, app.commit_count_text()) {
+                 (SidebarView::Commit, Some(count)) => {
+                     let name = t!("workspace-tip-commit-changes", count = count);
+                     with_key(&name, Some(Action::ShowCommit))
+                 }
++                (SidebarView::Plugin(id), _)
++                    if app.file_views().contains(&id) && app.panels.sidebar.view == view =>
++                {
++                    SidebarView::Files.label()
++                }
+                 (SidebarView::Plugin(id), _) => app.plugin_view_title(id),
+                 _ => view.label(),
+             };
+diff --git a/crates/winc-app/src/view/workspace/sidebar.rs b/crates/winc-app/src/view/workspace/sidebar.rs
+index 07b12911c396da7c84e5f31cebf9534ab35d80d5..fa4be4cb5ddb51a0c8a41a6080487c92669f62ee 100644
+--- a/crates/winc-app/src/view/workspace/sidebar.rs
++++ b/crates/winc-app/src/view/workspace/sidebar.rs
+@@ -73,7 +73,12 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
+         return;
+     }
+ 
+-    if let SidebarView::Plugin(_) = app.panels.sidebar.view {
++    if let SidebarView::Plugin(id) = app.panels.sidebar.view {
++        if app.file_views().contains(&id) {
++            draw_project_header(app, frame);
++            crate::view::plugin_page::draw_sidebar(app, frame);
++            return;
++        }
+         let (bar, right) = (
+             ContextBar::new(app, frame),
+             app.layout.sidebar_header.right() - 8.0,
+@@ -116,9 +121,15 @@ fn draw_project_header(app: &mut App, frame: &mut Frame<'_>) {
+     // 项目名截到最小宽度（`TREE_NAME_MIN`）为止，它是切换目录的入口，必须始终可点击。插件按钮与
+     // 项目名一起留出宽度。
+     let name_min = bar.left + bar.name_offset() + TREE_NAME_MIN;
+-    let plugins = crate::view::bar_buttons::sidebar_buttons_width(app);
+-    (app.hits.tree_tools, app.hits.tree_more) = if bar.opened {
+-        tree_tools(header, bar.tools_start(header, plugins))
++    let standard = app.panels.sidebar.view == SidebarView::Files;
++    let modes = app.file_views().len() as f32 * (BUTTON_SMALL + BUTTON_GAP);
++    let plugins = crate::view::bar_buttons::sidebar_buttons_width(app) + modes;
++    (app.hits.tree_tools, app.hits.tree_more) = if bar.opened && standard {
++        tree_tools(
++            header,
++            bar.tools_start(header, plugins)
++                .max(name_min + modes + BUTTON_GAP),
++        )
+     } else {
+         (Vec::new(), None)
+     };
+@@ -131,8 +142,39 @@ fn draw_project_header(app: &mut App, frame: &mut Frame<'_>) {
+         .or(app.hits.tree_more.map(|more| more.x))
+         .map_or(header.right() - 8.0, |x| x - BUTTON_GAP);
+ 
+-    let room = (name_min, right);
+-    let hits = crate::view::bar_buttons::draw_sidebar_buttons(app, frame, header, room);
++    let mut right = right;
++    for i in 0..app.file_views().len() {
++        let id = app.file_views()[i];
++        let view = SidebarView::Plugin(id);
++        let button = Rect::new(
++            right - BUTTON_SMALL,
++            header.y + (header.h - BUTTON_SMALL) / 2.,
++            BUTTON_SMALL,
++            BUTTON_SMALL,
++        );
++        if button.x < name_min {
++            break;
++        }
++        let on = app.panels.sidebar.view == view;
++        let hovered = app.pointer.hover == Hover::ViewTab(view);
++        let p = &*app.palette;
++        draw_button(frame, p, button, header, hovered, on);
++        let color = if on {
++            p.accent
++        } else if hovered {
++            p.text
++        } else {
++            p.text_muted
++        };
++        app.draw_plugin_view_icon(frame, id, center(button), color, header);
++        app.hits.file_views.push((button, view));
++        right = button.x - BUTTON_GAP;
++    }
++    let hits = if standard {
++        crate::view::bar_buttons::draw_sidebar_buttons(app, frame, header, (name_min, right))
++    } else {
++        Vec::new()
++    };
+     let right = hits.last().map_or(right, |&(button, _)| button.x) - (4.0 - BUTTON_GAP);
+     if app.hits.plugin_sidebar != hits {
+         app.hits.plugin_sidebar = hits;
+@@ -140,7 +182,9 @@ fn draw_project_header(app: &mut App, frame: &mut Frame<'_>) {
+     }
+ 
+     draw_context_bar(app, frame, &bar, right);
+-    draw_tree_tools(app, frame);
++    if standard {
++        draw_tree_tools(app, frame);
++    }
+ }
+ 
+ /// 文件树中放不下的名称在侧栏边缘淡出的宽度（逻辑像素），
+diff --git a/crates/winc-config/src/plugin/keys.rs b/crates/winc-config/src/plugin/keys.rs
+index 9af43113ba2d26066a3cbf9da986939043a3dda1..dd6afe1b6e37f2123e8fa40937516bd2cea51ee0 100644
+--- a/crates/winc-config/src/plugin/keys.rs
++++ b/crates/winc-config/src/plugin/keys.rs
+@@ -507,7 +507,9 @@ pub const PAGE_FIELDS: &[&str] = &[
+ ];
+ 
+ /// 页面 `where` 的取值。
+-pub const PAGE_PLACES: &[&str] = &["tab", "sidebar", "section", "panel", "dock", "preview"];
++pub const PAGE_PLACES: &[&str] = &[
++    "tab", "sidebar", "fileTree", "section", "panel", "dock", "preview",
++];
+ 
+ /// `platforms` 中的系统名称。
+ pub const PLATFORM_NAMES: &[&str] = &["macos", "linux", "windows"];
+diff --git a/crates/winc-config/src/plugin/main.rs b/crates/winc-config/src/plugin/main.rs
+index 984c6f33b199a071c96fa5fac04523c636aab688..f19e96c7afcc24d83172a867fc8b62132aacfa6d 100644
+--- a/crates/winc-config/src/plugin/main.rs
++++ b/crates/winc-config/src/plugin/main.rs
+@@ -106,6 +106,8 @@ pub struct Page {
+     pub preview: Option<Preview>,
+     /// 是否显示在侧栏。
+     pub sidebar: bool,
++    /// An alternate presentation of the Files view.
++    pub file_tree: bool,
+     /// 侧栏页面显示图标的条件：项目中存在其中之一的路径，`None` 时总是显示。
+     pub project_files: Option<Vec<String>>,
+     /// 是否作为收缩栏显示在文件视图底部。
+@@ -659,7 +661,8 @@ impl Page {
+         let title = text_field(item, "title")?;
+         let opens = read_patterns(item, "opens").map_err(|issue| issue.at("opens"))?;
+         let place = optional_choice(item, "where", PAGE_PLACES)?;
+-        let sidebar = place == Some("sidebar");
++        let file_tree = place == Some("fileTree");
++        let sidebar = file_tree || place == Some("sidebar");
+         let section = place == Some("section");
+         let panel = place == Some("panel");
+         let dock = place == Some("dock");
+@@ -694,6 +697,7 @@ impl Page {
+             open_with_only,
+             preview,
+             sidebar,
++            file_tree,
+             project_files,
+             section,
+             panel,

@@ -10,19 +10,19 @@
 
 - 在根目录用 `just` 查看命令。功能做好后用 **`just run`** 启动开发版给用户查看，沿用本地 `.winc-conf/`，保持正式版配置不变。Rust 界面改动需重新编译启动。
 - 按改动范围验证，说明实际完成的检查、编译、测试和界面验证。启动成功不代表交互已验证。
-- 宿主回归在构建副本运行 `cargo test --locked -p winc-app -p winc-editor --lib --no-fail-fast`。根目录运行 `python -B tests/dotnet-explorer/test_protocol.py` 检查 .NET 插件协议。
+- 宿主回归在应用补丁后的 `winc/` 运行 `cargo test --locked -p winc-app -p winc-editor --lib --no-fail-fast`。根目录运行 `python -B tests/dotnet-explorer/test_protocol.py` 检查 .NET 插件协议。
 
 ## 宿主补丁
 
-- 保持上游子模块 `winc/` 干净。按[补丁手册](patches/README.md)定位 `.build/winc-<key>/` 并导出修改。构建基于父仓库索引中的 `:winc`，更换副本前先导出改动。
-- 每个功能或修复单独维护。已有功能更新原补丁，只导出该步差异。新增补丁按序命名为 `patches/NN-description.patch`，同步更新索引。
-- 更新上游时先在独立副本对 `origin/dev` 重放补丁，适配后暂存子模块指针。验证完整补丁序列可应用，且 `git -C winc status --porcelain` 为空。
+- 在根目录执行 `python -B scripts/workspace.py edit`，直接在 `winc/` 修改和测试。禁止日常开发和构建复制源码。基准为父仓库索引中的 `:winc`，不得在子模块提交二开代码。
+- 一次改一个功能，保留脚本暂存的基线，修改留在工作区。新增文件用 `git -C winc add -N <路径>`。完成后执行 `python -B scripts/workspace.py sync 05`（换成对应编号）反向更新补丁并还原子模块。新补丁命名和操作见[补丁手册](patches/README.md)。
+- 更新上游时核对 `origin/dev` 并适配补丁，暂存子模块指针。结束前验证完整重放和 `git -C winc status --porcelain` 为空。遇到冲突保留现场，禁止强制重置或清理未导出的改动。
 
 ## 插件
 
 - 项目解析、专用命令和默认布局放在 `plugins/<id>/`，目录名与 `plugin.json` 的 `id` 一致。通用布局、输入、渲染、进程和权限由宿主负责。
 - 参考[插件协议](SKILLs.md)和[悬浮交互](FLOATING.md)，以应用补丁后的源码为准。JSON-RPC 标准输出只写协议消息，诊断写标准错误。
-- Ctrl+B 仅在匹配的 .NET 工作区打开项目树，其他情况保留原快捷键。Ctrl+J 切换悬浮终端组，隐藏保留会话，Esc 交给终端。文件标签不得占用悬浮终端。
+- Ctrl+B 控制侧栏。Ctrl+Shift+B 仅在匹配的本地 .NET 工作区打开悬浮项目树，其他情况保留原快捷键。双击项目名称打开项目文件，箭头控制展开。Ctrl+J 切换悬浮终端组，隐藏保留会话，Esc 交给终端。文件标签不得占用悬浮终端。
 
 ## Windows 打包
 

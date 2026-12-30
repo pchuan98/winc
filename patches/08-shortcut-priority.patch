@@ -1,5 +1,5 @@
 diff --git a/crates/winc-app/src/app/input/keyboard.rs b/crates/winc-app/src/app/input/keyboard.rs
-index 7a913c0df360ee3e9adc59adcea7c010ade4b737..290b231a3f828f2515f96466131473472ae217e0 100644
+index 1c8622c272a93e2c2c4671ae92da31f0da75bc14..2c76b0dc3d5a0751a79b44c095fc425181369061 100644
 --- a/crates/winc-app/src/app/input/keyboard.rs
 +++ b/crates/winc-app/src/app/input/keyboard.rs
 @@ -202,6 +202,14 @@ impl App {
@@ -18,10 +18,10 @@ index 7a913c0df360ee3e9adc59adcea7c010ade4b737..290b231a3f828f2515f9646613147347
          if self.diagram_view_key(&event.logical_key, &base, cmd) {
              return;
 diff --git a/crates/winc-app/src/app/plugins/shortcuts.rs b/crates/winc-app/src/app/plugins/shortcuts.rs
-index 1c85d5210f7f5f024e480650ef4f10728fbe36e6..8873b603e5f28fbdf25ef81fb16aae9d2d064145 100644
+index 170d8412d37601a8224177c6c6fa0f018088b4d0..afc5dce0d59bc64240cb14836a2dcc9611bcb68d 100644
 --- a/crates/winc-app/src/app/plugins/shortcuts.rs
 +++ b/crates/winc-app/src/app/plugins/shortcuts.rs
-@@ -123,8 +123,16 @@ enum EditorStep {
+@@ -125,8 +125,16 @@ enum EditorStep {
      Named(String),
  }
  
@@ -38,7 +38,7 @@ index 1c85d5210f7f5f024e480650ef4f10728fbe36e6..8873b603e5f28fbdf25ef81fb16aae9d
      keys: HashMap<Stroke, Bindings>,
      steps: Vec<Arc<[EditorStep]>>,
      /// 每组步骤中所有命名片段都适用的语言，`None` 表示不限。
-@@ -271,6 +279,68 @@ impl Shortcuts {
+@@ -277,6 +285,68 @@ impl Shortcuts {
                      (target, _) => Assigned::Target(target.id().to_owned()),
                  };
                  // 用户为该目标写了条目时，插件指定的键都不生效。
@@ -107,7 +107,7 @@ index 1c85d5210f7f5f024e480650ef4f10728fbe36e6..8873b603e5f28fbdf25ef81fb16aae9d
                  if let Assigned::Target(id) = &at
                      && user.keys(id).is_some()
                  {
-@@ -437,6 +507,90 @@ fn snippet_languages(active: &Contributions, id: &str) -> Option<BTreeSet<&'stat
+@@ -444,6 +514,90 @@ fn snippet_languages(active: &Contributions, id: &str) -> Option<BTreeSet<&'stat
  }
  
  impl App {

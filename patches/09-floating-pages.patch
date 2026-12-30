@@ -1,11 +1,11 @@
 diff --git a/crates/winc-app/src/app/input/mouse/click.rs b/crates/winc-app/src/app/input/mouse/click.rs
-index 9502cd10da6a52983606c2badb06c38a8d4d34df..fd62c3f14c60805dd6bcc7e41717d1a60ab43618 100644
+index 2a7f19bbd6e58f06604a7781012196dabb9378ff..e9396ecbd35f9e3794967be6111134c7c27a00e8 100644
 --- a/crates/winc-app/src/app/input/mouse/click.rs
 +++ b/crates/winc-app/src/app/input/mouse/click.rs
-@@ -13,6 +13,14 @@ impl App {
-         // 按住修饰键点击不算单按修饰键。
-         self.input.taps = Default::default();
-         self.dismiss_tooltip();
+@@ -17,6 +17,14 @@ impl App {
+         if self.pointer.drag == Drag::PageCanvas && self.canvas_press(button, 1) {
+             return;
+         }
 +        let (x, y) = self.pointer.mouse;
 +        if !self.modal_open()
 +            && self.popup().is_none()
@@ -18,10 +18,10 @@ index 9502cd10da6a52983606c2badb06c38a8d4d34df..fd62c3f14c60805dd6bcc7e41717d1a6
          self.pointer.deferred_press = None;
          if self.plugins.is_some() {
 diff --git a/crates/winc-app/src/app/input/mouse/target.rs b/crates/winc-app/src/app/input/mouse/target.rs
-index 7307a4e87abd2a4676d0bd29c6c8a9a8b70bac2b..1146ba667748db87a07240bfddf1ec3a81f90f1a 100644
+index 76ea2e79767a35ff75ce513d3794c0435565fbfe..c99f952bb44212e2fe196b653c6be1bec851907d 100644
 --- a/crates/winc-app/src/app/input/mouse/target.rs
 +++ b/crates/winc-app/src/app/input/mouse/target.rs
-@@ -472,6 +472,19 @@ impl App {
+@@ -529,6 +529,19 @@ impl App {
          if self.modal_open() {
              return Target::Blocked;
          }
@@ -42,7 +42,7 @@ index 7307a4e87abd2a4676d0bd29c6c8a9a8b70bac2b..1146ba667748db87a07240bfddf1ec3a
          if let Some(direction) = self.resize_edge_at(x, y) {
              return Target::ResizeEdge(direction);
 diff --git a/crates/winc-app/src/app/lifecycle/wallpaper.rs b/crates/winc-app/src/app/lifecycle/wallpaper.rs
-index 82742ff594fcfbcbf9fd22c5f031a1d527d99493..982856a2ff188ecb44d15baed03df22eb6eb7fb8 100644
+index b3f65a17ef705625e5c9078390bc509ef54704d6..f4355598bbbd1ded19c94b9125eab18a4de07f5a 100644
 --- a/crates/winc-app/src/app/lifecycle/wallpaper.rs
 +++ b/crates/winc-app/src/app/lifecycle/wallpaper.rs
 @@ -209,7 +209,14 @@ impl App {
@@ -62,7 +62,7 @@ index 82742ff594fcfbcbf9fd22c5f031a1d527d99493..982856a2ff188ecb44d15baed03df22e
              (l.status, p.frame_bg),
          ];
 diff --git a/crates/winc-app/src/app/plugins.rs b/crates/winc-app/src/app/plugins.rs
-index 732280626e77e8c7971859851a5980304a436b23..566573a6b0133725b218ab34867b3fba5ede9e53 100644
+index de84b2078f8f1c626a7ef2e3762324718a45a30c..b11f30a44e02c46598e3054ce9560e2fdcd13fb7 100644
 --- a/crates/winc-app/src/app/plugins.rs
 +++ b/crates/winc-app/src/app/plugins.rs
 @@ -29,6 +29,7 @@ mod docs;
@@ -73,7 +73,7 @@ index 732280626e77e8c7971859851a5980304a436b23..566573a6b0133725b218ab34867b3fba
  mod git;
  mod grants;
  pub use grants::PermissionPrompt;
-@@ -54,6 +55,7 @@ mod registry;
+@@ -57,6 +58,7 @@ mod risks;
  /// 插件命令运行记录与机密缓存（独立于插件模块开关存续）。
  #[derive(Default)]
  pub(crate) struct PluginRuntime {
@@ -82,24 +82,26 @@ index 732280626e77e8c7971859851a5980304a436b23..566573a6b0133725b218ab34867b3fba
      pub(crate) command_runs: save_commands::SaveCommands,
      /// 插件机密设置是否已保存的缓存。
 diff --git a/crates/winc-app/src/app/plugins/code/page_size.rs b/crates/winc-app/src/app/plugins/code/page_size.rs
-index 3e168c2fabe31b9da8f7cbb2c4a22076d6829177..90c16435ee40eba320f3db071f6e23344472feef 100644
+index e01072d36967244d721510ce8a24593303018329..5cf30f684b58aa42ba4dd849fe6b9ed635b721d0 100644
 --- a/crates/winc-app/src/app/plugins/code/page_size.rs
 +++ b/crates/winc-app/src/app/plugins/code/page_size.rs
-@@ -39,7 +39,8 @@ impl App {
+@@ -39,8 +39,9 @@ impl App {
              return None;
          }
          let wide = matches!(&page.state, PageState::Ready(tree) if tree.wide);
--        let (_, width, pad) = page_column(area, wide);
+-        let (_, width) = page_column(area, wide, page.panel);
+-        let (pad_top, pad_bottom) = page_pad(page);
 +        let floating = self.floating_page() && self.shown_panel_page() == Some(doc);
-+        let (_, width, pad) = page_column(area, wide, floating);
-         Some([width, (area.h - pad * 2.0).max(0.0)])
++        let (_, width) = page_column(area, wide, page.panel, floating);
++        let (pad_top, pad_bottom) = page_pad(page, floating);
+         Some([width, (area.h - pad_top - pad_bottom).max(0.0)])
      }
  
 diff --git a/crates/winc-app/src/app/plugins/code/process.rs b/crates/winc-app/src/app/plugins/code/process.rs
-index b94b683ca383c8d7a0c921e55af2e875bb64be52..c42fb362fdb6289da2ad95fd70562b70bf02e6c8 100644
+index 7f357b735bc32a81a4965a2b21262fee9ca48126..83f0b27dfe87dd0a21bdb44c367498209b8ecef7 100644
 --- a/crates/winc-app/src/app/plugins/code/process.rs
 +++ b/crates/winc-app/src/app/plugins/code/process.rs
-@@ -1082,6 +1082,14 @@ impl App {
+@@ -1075,6 +1075,14 @@ impl App {
          if !self.code_allowed(plugin, "winc/openFile", received) {
              return;
          }
@@ -115,13 +117,13 @@ index b94b683ca383c8d7a0c921e55af2e875bb64be52..c42fb362fdb6289da2ad95fd70562b70
              Err((_, reason)) => return self.code_log(plugin, &reason),
              Ok(Some(root)) => {
 diff --git a/crates/winc-app/src/app/plugins/code/targets.rs b/crates/winc-app/src/app/plugins/code/targets.rs
-index 8a5f642b461babfd1c4dec546fd4582bf280762d..e214561716138793a8792e40b6ef081ef9ceb888 100644
+index d142fb575ceb62f8cd10db5edd361324a0d78d5a..f955d94150e3239a9af2f91c6bebaadea1997b62 100644
 --- a/crates/winc-app/src/app/plugins/code/targets.rs
 +++ b/crates/winc-app/src/app/plugins/code/targets.rs
-@@ -330,6 +330,9 @@ impl App {
+@@ -333,6 +333,9 @@ impl App {
      /// 打开插件 `plugin` 的页面 `page`，记下用户操作了插件。侧栏页面在侧栏中显示，收缩栏
      /// 在文件树下方展开，面板页面在面板中显示，停靠页面在终端停靠栏中显示。
-     fn open_code_page(&mut self, plugin: &str, page: &str) {
+     pub(super) fn open_code_page(&mut self, plugin: &str, page: &str) {
 +        if self.route_floating_target(&format!("page:{plugin}.{page}")) {
 +            return;
 +        }
@@ -129,13 +131,13 @@ index 8a5f642b461babfd1c4dec546fd4582bf280762d..e214561716138793a8792e40b6ef081e
              .contributions()
              .and_then(|all| all.code.get(plugin))
 diff --git a/crates/winc-app/src/app/plugins/contributions.rs b/crates/winc-app/src/app/plugins/contributions.rs
-index cb1e8d80cf3f7b1b83dedd892619d13a12708a50..3cada5f54956ab2ad735f118c16589c56af38ff1 100644
+index dfcde5e6c79358d1b5f6d98eb8f98cd98bf706e7..8fdb7eb5337ebd91dab56fe3b6129ff8539b9f5b 100644
 --- a/crates/winc-app/src/app/plugins/contributions.rs
 +++ b/crates/winc-app/src/app/plugins/contributions.rs
-@@ -1211,6 +1211,7 @@ impl App {
-     }
- 
+@@ -1038,6 +1038,7 @@ impl App {
      pub(super) fn plugin_contributions_changed(&mut self, old: Contributions) {
+         let lsp_changed = self.lsp_enabled_with(Some(&old)) != self.lsp_enabled();
+         let debug_changed = self.debug_enabled_with(Some(&old)) != self.debug_enabled();
 +        self.reconcile_floating();
          self.prune_plugin_problems();
          let track_root = self.plugin_tracks_root();
@@ -360,13 +362,13 @@ index 0000000000000000000000000000000000000000..9303ac515c8da239c7f17b9a7b79a995
 +    }
 +}
 diff --git a/crates/winc-app/src/app/plugins/interface/root.rs b/crates/winc-app/src/app/plugins/interface/root.rs
-index 2cfa057fcb8f44b66a41c7e5e51d15819e894e0b..0edee1dfa671ca8bb5ff66de3740aec2564b8824 100644
+index b059a9949f6958d7a092d105f8927dc2475b3d8b..48ee83dcc1182682568403ff60805e9a92ab1623 100644
 --- a/crates/winc-app/src/app/plugins/interface/root.rs
 +++ b/crates/winc-app/src/app/plugins/interface/root.rs
-@@ -259,6 +259,14 @@ impl App {
-         {
-             ui.root = Some(entries);
-             ui.invalidate_buttons();
+@@ -295,6 +295,14 @@ impl App {
+             if changed {
+                 self.sidebar_pages_changed();
+             }
 +            if self
 +                .plugin_runtime
 +                .floating
@@ -379,10 +381,10 @@ index 2cfa057fcb8f44b66a41c7e5e51d15819e894e0b..0edee1dfa671ca8bb5ff66de3740aec2
          }
      }
 diff --git a/crates/winc-app/src/app/plugins/page_input.rs b/crates/winc-app/src/app/plugins/page_input.rs
-index e813d18f7058e9f89f1cc77c1c02ef78888cb002..4931f973aae1245f553a6b2b601d1a956084664a 100644
+index 49c83c9297aa207456f2cbbdc5388d8dd31613e3..7a78f8f5e90f1d52ac9d3f7831bbc29a998a0f86 100644
 --- a/crates/winc-app/src/app/plugins/page_input.rs
 +++ b/crates/winc-app/src/app/plugins/page_input.rs
-@@ -566,6 +566,7 @@ impl App {
+@@ -653,6 +653,7 @@ impl App {
      /// 长列表和分段按钮只需让当前选项完整显示。
      fn reveal_page_focus(&mut self, doc: DocumentId, key: &str) {
          let area = self.page_area(doc);
@@ -390,25 +392,20 @@ index e813d18f7058e9f89f1cc77c1c02ef78888cb002..4931f973aae1245f553a6b2b601d1a95
          let (pane, background) = self.page_layout_target(doc);
          let Some(page) = self.plugins.as_mut().and_then(|p| p.pages.get_mut(doc)) else {
              return;
-@@ -579,7 +580,12 @@ impl App {
+@@ -666,7 +667,7 @@ impl App {
              && layout.key.view == page.view.revision
              && matches!(&page.state, PageState::Ready(tree) if tree.revision == layout.key.revision)
          {
--            layout.reveal(page, key, None, (area.h, page_column(area, false).2));
-+            layout.reveal(
-+                page,
-+                key,
-+                None,
-+                (area.h, page_column(area, false, floating).2),
-+            );
+-            let (pad_top, pad_bottom) = page_pad(page);
++            let (pad_top, pad_bottom) = page_pad(page, floating);
+             layout.reveal(page, key, None, (area.h, pad_top, pad_bottom), false);
          } else {
              page.view.reveal = Some(Reveal::Node(key.to_owned()));
-         }
 diff --git a/crates/winc-app/src/app/plugins/panel.rs b/crates/winc-app/src/app/plugins/panel.rs
-index c932140bcc01e4008d107b2f95c464d660b74fcd..8180250264beb14e5408535270cbe452ad952829 100644
+index 171a5c96d37253ca04cfc28f211858ce295b41c2..25cca44c111bf1473e575163e9e02ddbed9f872c 100644
 --- a/crates/winc-app/src/app/plugins/panel.rs
 +++ b/crates/winc-app/src/app/plugins/panel.rs
-@@ -119,6 +119,17 @@ impl App {
+@@ -120,6 +120,17 @@ impl App {
      /// 编辑区里排布。编辑区放不下最小宽度和面板的最小宽度时面板不显示。动画里面板只露出一部分，
      /// 这时间距不能拖。
      fn place_plugin_panel(&mut self) {
@@ -426,17 +423,17 @@ index c932140bcc01e4008d107b2f95c464d660b74fcd..8180250264beb14e5408535270cbe452
          let open = self.plugin_panel_open();
          let shown = self.plugin_panel_shown();
          let width = self.plugin_panel_width();
-@@ -157,6 +168,9 @@ impl App {
-     /// 面板里页面占据的区域：面板卡片中顶栏所在的一行以下的部分。
+@@ -158,6 +169,9 @@ impl App {
+     /// 面板里页面占据的区域：整张面板卡片，顶栏右端有窗口按钮时去掉按钮所在的一行。
      pub(crate) fn panel_page_area(&self) -> Rect {
          let card = self.layout.plugin_panel;
 +        if self.floating_page() {
 +            return card.inset(8., 8.);
 +        }
-         Rect::new(
-             card.x,
-             card.y + TOP_BAR,
-@@ -200,10 +214,12 @@ impl App {
+         let top = if self.layout.controls.w > 0.0 {
+             TOP_BAR
+         } else {
+@@ -201,10 +215,12 @@ impl App {
      pub(in crate::app) fn plugin_panel_pages(
          &self,
      ) -> impl Iterator<Item = (&str, &code::CodePage)> + '_ {
@@ -452,16 +449,24 @@ index c932140bcc01e4008d107b2f95c464d660b74fcd..8180250264beb14e5408535270cbe452
                      .map(move |page| (plugin.as_str(), page))
              })
          })
-@@ -257,7 +273,7 @@ impl App {
+@@ -303,13 +319,15 @@ impl App {
+     pub(in crate::app) fn panel_session(&self) -> Option<SessionSection> {
+         let open = self.plugin_panel().filter(|panel| panel.open);
+         open.and_then(|panel| panel.page.clone())
++            .filter(|(plugin, page)| !self.floating_binding(&format!("page:{plugin}.{page}")))
+             .map(|(plugin, page)| SessionSection { plugin, page })
+             .or_else(|| self.panels.saved_panel.clone())
+     }
  
-     /// 展开面板并显示插件 `plugin` 的面板页面 `page`，键盘焦点交给页面。页面第一次显示时登记
-     /// 页面，进程已在运行时告诉进程页面已打开，没有运行时启动它。
--    fn show_plugin_panel_page(&mut self, plugin: &str, page: &str) {
-+    pub(super) fn show_plugin_panel_page(&mut self, plugin: &str, page: &str) {
-         if !self.code_page_in_panel(plugin, page) {
-             return;
-         }
-@@ -288,6 +304,14 @@ impl App {
+     /// 换成目录现场中记录的面板页面 `saved`，提供它的插件已可用时立即展开。
+     pub(in crate::app) fn restore_panel_session(&mut self, saved: Option<SessionSection>) {
+-        self.panels.saved_panel = saved;
++        self.panels.saved_panel =
++            saved.filter(|s| !self.floating_binding(&format!("page:{}.{}", s.plugin, s.page)));
+         self.restore_panel_page();
+     }
+ 
+@@ -321,6 +339,14 @@ impl App {
      }
  
      /// 展开或收起面板，带动画。收起时输入框的组字和面板里的键盘焦点结束。
@@ -477,10 +482,10 @@ index c932140bcc01e4008d107b2f95c464d660b74fcd..8180250264beb14e5408535270cbe452
          if open == self.plugin_panel_open() || self.plugins.is_none() {
              return;
 diff --git a/crates/winc-app/src/app/plugins/shortcuts.rs b/crates/winc-app/src/app/plugins/shortcuts.rs
-index 8873b603e5f28fbdf25ef81fb16aae9d2d064145..225609300aa1c11bea57c6e8928e79d57baecfa9 100644
+index afc5dce0d59bc64240cb14836a2dcc9611bcb68d..a8a8ab3efcee2e33dfa6bba7e94778d840478401 100644
 --- a/crates/winc-app/src/app/plugins/shortcuts.rs
 +++ b/crates/winc-app/src/app/plugins/shortcuts.rs
-@@ -128,11 +128,13 @@ struct Priority {
+@@ -130,11 +130,13 @@ struct Priority {
      id: String,
      target: PluginKey,
      when: Option<usize>,
@@ -494,7 +499,7 @@ index 8873b603e5f28fbdf25ef81fb16aae9d2d064145..225609300aa1c11bea57c6e8928e79d5
      keys: HashMap<Stroke, Bindings>,
      steps: Vec<Arc<[EditorStep]>>,
      /// 每组步骤中所有命名片段都适用的语言，`None` 表示不限。
-@@ -280,7 +282,7 @@ impl Shortcuts {
+@@ -286,7 +288,7 @@ impl Shortcuts {
                  };
                  // 用户为该目标写了条目时，插件指定的键都不生效。
                  if local
@@ -503,7 +508,7 @@ index 8873b603e5f28fbdf25ef81fb16aae9d2d064145..225609300aa1c11bea57c6e8928e79d5
                      && let Assigned::Target(id) = &at
                      && binding.languages.is_none()
                      && keys.1.is_none()
-@@ -315,7 +317,26 @@ impl Shortcuts {
+@@ -321,7 +323,26 @@ impl Shortcuts {
                          id: id.clone(),
                          target,
                          when,
@@ -530,7 +535,7 @@ index 8873b603e5f28fbdf25ef81fb16aae9d2d064145..225609300aa1c11bea57c6e8928e79d5
                      let defaults = [keys];
                      for &(first, second) in user.keys(id).unwrap_or(&defaults) {
                          if second.is_some() || Mods::SHIFT.has(first.mods) {
-@@ -507,6 +528,38 @@ fn snippet_languages(active: &Contributions, id: &str) -> Option<BTreeSet<&'stat
+@@ -514,6 +535,38 @@ fn snippet_languages(active: &Contributions, id: &str) -> Option<BTreeSet<&'stat
  }
  
  impl App {
@@ -569,7 +574,7 @@ index 8873b603e5f28fbdf25ef81fb16aae9d2d064145..225609300aa1c11bea57c6e8928e79d5
      pub(in crate::app) fn priority_shortcut(&mut self, stroke: Stroke, repeat: bool) -> bool {
          let order = self.config.priority_keys.as_deref();
          let table = winc_keymap::current();
-@@ -569,6 +622,7 @@ impl App {
+@@ -576,6 +629,7 @@ impl App {
                          "Conflicting plugin shortcuts. Set keyboard.priority to choose a target.",
                      );
                  }
@@ -577,7 +582,7 @@ index 8873b603e5f28fbdf25ef81fb16aae9d2d064145..225609300aa1c11bea57c6e8928e79d5
                  self.run_action(binding.action);
              }
              return true;
-@@ -586,8 +640,24 @@ impl App {
+@@ -593,8 +647,24 @@ impl App {
              if repeat {
                  return true;
              }
@@ -603,12 +608,12 @@ index 8873b603e5f28fbdf25ef81fb16aae9d2d064145..225609300aa1c11bea57c6e8928e79d5
      }
  
 diff --git a/crates/winc-app/src/app/scroll/target.rs b/crates/winc-app/src/app/scroll/target.rs
-index acc28182f9282dd9ef79573b98f9d6bf57642145..96b575df998bd524a0aa3fd9c94b9d3934aa8de8 100644
+index 87eba193d52b4a0cc6dd5724c67bd833f6830421..a63db24c98ab0cc8ae2a4268d53f45ac2e1dfa91 100644
 --- a/crates/winc-app/src/app/scroll/target.rs
 +++ b/crates/winc-app/src/app/scroll/target.rs
 @@ -139,6 +139,15 @@ impl App {
          }
-         let on_picker = self.overlays.picker.open && l.picker.contains(x, y);
+         let on_picker = self.over_picker(x, y);
          let on_search = self.search_dialog_part_at(x, y).is_some();
 +        if !on_picker
 +            && !on_search
@@ -623,7 +628,7 @@ index acc28182f9282dd9ef79573b98f9d6bf57642145..96b575df998bd524a0aa3fd9c94b9d39
              l.text.x
          } else {
 diff --git a/crates/winc-app/src/app/snapshot/settings/appearance.rs b/crates/winc-app/src/app/snapshot/settings/appearance.rs
-index 125141063688a1268a9d07d917b806ff1352f4fe..6d624fc03df2a9a5c72f42529582ccb6619ac166 100644
+index 052dc92d6b12a6a13bb8865450931c50c8586a7a..d3f1119f02ee674a82e6aada6ae36e79c0f7dc8d 100644
 --- a/crates/winc-app/src/app/snapshot/settings/appearance.rs
 +++ b/crates/winc-app/src/app/snapshot/settings/appearance.rs
 @@ -11,6 +11,29 @@ fn empty_pane_drops_stale_selection() {
@@ -657,10 +662,10 @@ index 125141063688a1268a9d07d917b806ff1352f4fe..6d624fc03df2a9a5c72f42529582ccb6
  fn opacity_sliders_are_independent() {
      let (mut app, root) = theme_app("opacity");
 diff --git a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
-index 792c58127ab68e5385a417fa0b4cb1893588af91..b9da853fad71b4be651e1eaf829af23e5f83faa7 100644
+index 792c58127ab68e5385a417fa0b4cb1893588af91..29ab6f8de0812ed25e9cdae6f6186a9736351cd7 100644
 --- a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
 +++ b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
-@@ -48,3 +48,139 @@ fn plugin_keys_that_type_text_are_refused() {
+@@ -48,3 +48,155 @@ fn plugin_keys_that_type_text_are_refused() {
      assert_eq!(problems, &[refused("a"), refused("shift+space")]);
      delete_for_test(&dir).unwrap();
  }
@@ -721,21 +726,15 @@ index 792c58127ab68e5385a417fa0b4cb1893588af91..b9da853fad71b4be651e1eaf829af23e
 +    assert!(app.shown_panel_page().is_some());
 +    assert_eq!(app.focus, Focus::PanelPage);
 +    assert_eq!(app.layout.editor, before);
-+    let params = Json::object([
-+        ("page", super::text("tree")),
-+        (
-+            "nodes",
-+            Json::Array(vec![node(
-+                "link",
-+                &[
-+                    ("id", super::text("file")),
-+                    ("text", super::text("Demo.cs")),
-+                    ("tree", Json::object([("depth", Json::Number(1.))])),
-+                ],
-+            )]),
-+        ),
-+    ]);
-+    app.code_message("acme.tree", &notification("winc/render", params));
++    let params = Json::parse(
++        r#"{"page":"tree","nodes":[
++        {"type":"tree","id":"projects","doubleClick":true,"scrollX":true,"items":[
++            {"id":"project","text":"Demo","items":[{"id":"file","text":"Demo.cs"}]}
++        ]}
++    ]}"#,
++    )
++    .unwrap();
++    app.code_message("acme.tree", &notification("winc/render", params.clone()));
 +    paint(&mut app);
 +    let hit = app.hits.plugin_page.first().unwrap().0;
 +    let card = app.floating_rect().unwrap();
@@ -745,20 +744,42 @@ index 792c58127ab68e5385a417fa0b4cb1893588af91..b9da853fad71b4be651e1eaf829af23e
 +    app.pointer.last_click = None;
 +    app.code_fake_sent("acme.tree");
 +    click(&mut app, point);
-+    let first = app.code_fake_sent("acme.tree");
++    paint(&mut app);
++    assert_eq!(app.hits.page_items.len(), 1);
 +    assert!(
-+        first.iter().any(|s| s.contains("\"clicks\":1")),
-+        "first: {first:?} hit {hit:?} {:?}",
-+        app.hits.plugin_page.first()
++        !app.code_fake_sent("acme.tree")
++            .iter()
++            .any(|s| s.contains("winc/click"))
++    );
++    click(&mut app, point);
++    paint(&mut app);
++    assert_eq!(app.hits.page_items.len(), 2);
++    let arrow = (hit.x + 18., point.1);
++    click(&mut app, arrow);
++    paint(&mut app);
++    assert_eq!(app.hits.page_items.len(), 1);
++    app.pointer.last_click = None;
++    click(&mut app, arrow);
++    paint(&mut app);
++    assert_eq!(app.hits.page_items.len(), 2);
++    let file_row = app.hits.plugin_page[1].0;
++    let point = (point.0, file_row.y + file_row.h / 2.);
++    app.code_fake_sent("acme.tree");
++    click(&mut app, point);
++    assert!(
++        !app.code_fake_sent("acme.tree")
++            .iter()
++            .any(|s| s.contains("winc/click"))
 +    );
 +    app.on_mouse_down(winit::event::MouseButton::Left);
-+    let params = Json::parse(r#"{"page":"tree","nodes":[{"type":"link","id":"file","text":"Demo.cs","tree":{"selected":true,"depth":1}}]}"#).unwrap();
 +    app.code_message("acme.tree", &notification("winc/render", params));
 +    paint(&mut app);
 +    app.on_mouse_up(winit::event::MouseButton::Left);
 +    let events = app.code_fake_sent("acme.tree");
 +    assert!(
-+        events.iter().any(|body| body.contains("\"clicks\":2")),
++        events
++            .iter()
++            .any(|body| body.contains("winc/click") && body.contains(r#""item":"file""#)),
 +        "{events:?}"
 +    );
 +    let file = dir.join("Demo.cs");
@@ -801,50 +822,60 @@ index 792c58127ab68e5385a417fa0b4cb1893588af91..b9da853fad71b4be651e1eaf829af23e
 +    delete_for_test(&dir).unwrap();
 +}
 diff --git a/crates/winc-app/src/app/workspace/session.rs b/crates/winc-app/src/app/workspace/session.rs
-index 878502f9b4a9955f1fafc51aaa5d6ca85c219cd6..a1766a5fafa89622030627c5e2a9ece250b45b61 100644
+index cfe62b839758afa46ba1487eb9a4aab6a57466a8..03907f4b66e2703e755153e11728b941b37c3afe 100644
 --- a/crates/winc-app/src/app/workspace/session.rs
 +++ b/crates/winc-app/src/app/workspace/session.rs
-@@ -531,6 +531,7 @@ impl App {
-     /// 包括输入框和浮层、全局搜索和查找对话框的结果、`⌘P` 面板的文件表、文件树的滚动位置和动画、
+@@ -553,6 +553,7 @@ impl App {
      /// 已关闭标签的记录（`⇧⌘T`）以及后退前进历史。
      fn reset_folder_views(&mut self) {
+         self.clear_remote_loss();
 +        self.hide_floating();
          self.sync_terminal_labels();
          self.discard_debugging();
-         // 等文件树读好后要做的事（选中某一行等）属于旧目录。
+         // 输入框和浮层中保存的行号、路径属于旧目录，在新目录中无效。
 diff --git a/crates/winc-app/src/plugin_page.rs b/crates/winc-app/src/plugin_page.rs
-index 3f17a472c2a857b3d093a3fd03bc97cfb82f3a65..a6cf6e60f0d54d4e479998b4bbe03a507af6b626 100644
+index f841b2fa1dcc5027d20f5ad5a1d902a2f16290dc..796dc76aa46df502873fffa056fd23f809817872 100644
 --- a/crates/winc-app/src/plugin_page.rs
 +++ b/crates/winc-app/src/plugin_page.rs
-@@ -641,7 +641,11 @@ pub(crate) struct PageLayout {
+@@ -713,7 +713,11 @@ pub(crate) struct PageLayout {
  }
  
- /// 返回编辑区 `area` 中正文列的左边、宽度和上下留白（逻辑像素）。
--pub(crate) fn page_column(area: Rect, wide: bool) -> (f32, f32, f32) {
-+pub(crate) fn page_column(area: Rect, wide: bool, floating: bool) -> (f32, f32, f32) {
-+    // panel_page_area already reserves an inset around floating contents.
+ /// 返回页面区域 `area` 中正文列的左边和宽度（逻辑像素）。
+-pub(crate) fn page_column(area: Rect, wide: bool, panel: bool) -> (f32, f32) {
++pub(crate) fn page_column(area: Rect, wide: bool, panel: bool, floating: bool) -> (f32, f32) {
++    // The floating card already includes its content inset.
 +    if floating {
-+        return (area.x, area.w.max(1.), 0.);
++        return (area.x, area.w.max(1.));
 +    }
-     let pad = if area.w >= 600.0 { PAD } else { PAD_NARROW };
-     let width = (area.w - pad * 2.0)
-         .clamp(1.0, if wide { 1200.0 } else { MAX_WIDTH })
+     let pad = if !panel && area.w >= 600.0 {
+         SIDE_PAD
+     } else {
+@@ -729,7 +733,10 @@ pub(crate) fn page_column(area: Rect, wide: bool, panel: bool) -> (f32, f32) {
+ /// 返回页面 `page` 内容顶部和底部的留白 `(top, bottom)`（逻辑像素），随页面所在的位置取值。
+ /// 侧栏视图和收缩栏的内容紧接标题行，与文件树到标题行的间距相同；编辑区右边的面板首行与窗口
+ /// 顶栏水平对齐（顶部留白匹配 `TOP_BAR` 中按钮的居中偏移），底部与窄页左右留白对称。
+-pub(crate) fn page_pad(page: &PluginPage) -> (f32, f32) {
++pub(crate) fn page_pad(page: &PluginPage, floating: bool) -> (f32, f32) {
++    if floating {
++        return (0., 0.);
++    }
+     if page.sidebar || page.section {
+         let pad = winc_theme::SIDEBAR_LIST_GAP;
+         (pad, pad)
 diff --git a/crates/winc-app/src/view.rs b/crates/winc-app/src/view.rs
-index e8aa7d4ee9910b440008aba56ea123518a3bbade..5b89600d8034118d66bb27c8de1a606dd0a941bc 100644
+index 0f3ace2f613c2d675b6b61fbbde44e679766646e..80d7a8dd6d6417032250c9853779a814f3eb44a3 100644
 --- a/crates/winc-app/src/view.rs
 +++ b/crates/winc-app/src/view.rs
-@@ -282,7 +282,9 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
+@@ -278,7 +278,7 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
  
      // 拆分后最后画前台窗格：浮层和各区域记下的位置都是它的。
      app.draw_panes(|app, front| draw_pane(app, frame, front));
--    plugin_page::draw_plugin_panel(app, frame);
-+    if app.plugin_runtime.floating.is_none() || app.floating_terminal() {
-+        plugin_page::draw_plugin_panel(app, frame);
-+    }
-     app.finish_page_frame();
-     draw_pane_dividers(app, frame);
-     // 窗格增减后，变化之前的画面在新布局上淡出。
-@@ -331,6 +333,13 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
+-    if !partial || frame.damaged(layout.plugin_panel) {
++    if !app.floating_page() && (!partial || frame.damaged(layout.plugin_panel)) {
+         plugin_page::draw_plugin_panel(app, frame);
+     }
+     if !partial {
+@@ -331,6 +331,13 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
          draw_search(app, frame);
      }
      workspace::search_dialog::draw(app, frame);
@@ -858,7 +889,7 @@ index e8aa7d4ee9910b440008aba56ea123518a3bbade..5b89600d8034118d66bb27c8de1a606d
  
      // 位置浮窗显示在名称旁边，有独立的动画（滑出、淡出）。
      let bar_open = app.bars.goto_input.is_some() && !app.bars.prompt_kind.is_vim();
-@@ -458,6 +467,43 @@ fn draw_over_settings(app: &mut App, frame: &mut Frame<'_>) {
+@@ -458,6 +465,43 @@ fn draw_over_settings(app: &mut App, frame: &mut Frame<'_>) {
      draw_modal(app, frame);
  }
  
@@ -902,7 +933,7 @@ index e8aa7d4ee9910b440008aba56ea123518a3bbade..5b89600d8034118d66bb27c8de1a606d
  /// 绘制已打开的窗口内菜单和提示框；提示框覆盖在菜单之上。
  fn draw_modal(app: &mut App, frame: &mut Frame<'_>) {
      popup_menu::draw(app, frame);
-@@ -479,6 +525,9 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool, sidebar:
+@@ -479,6 +523,9 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool, sidebar:
          round_editor_corners(app, frame);
      }
      for card in [l.terminal, l.other_terminal, l.plugin_panel] {
@@ -913,23 +944,29 @@ index e8aa7d4ee9910b440008aba56ea123518a3bbade..5b89600d8034118d66bb27c8de1a606d
              round_island(app, frame, card);
          }
 diff --git a/crates/winc-app/src/view/plugin_page.rs b/crates/winc-app/src/view/plugin_page.rs
-index 4ab5961b42e4c1c4c08fcbf18a814376d943ca98..f432e2f50b1c7e93fa47504dac1ac4427955be3c 100644
+index 511e1dff55a95a55ed2600a5412479407ce18fc5..e1aad109f2f2bbf8af93324ebe94b96e592a372f 100644
 --- a/crates/winc-app/src/view/plugin_page.rs
 +++ b/crates/winc-app/src/view/plugin_page.rs
-@@ -146,7 +146,11 @@ fn draw_failed(
+@@ -150,9 +150,12 @@ fn draw_failed(
      message: Arc<str>,
      area: Rect,
  ) {
--    let (left, width, pad) = page_column(area, false);
-+    let (left, width, pad) = page_column(
-+        area,
-+        false,
-+        app.floating_page() && app.shown_panel_page() == Some(doc),
-+    );
++    let floating = app.floating_page() && app.shown_panel_page() == Some(doc);
+     let panel = app.plugin_page(doc).is_some_and(|p| p.panel);
+-    let (left, width) = page_column(area, false, panel);
+-    let (pad_top, _) = app.plugin_page(doc).map_or((0.0, 0.0), page_pad);
++    let (left, width) = page_column(area, false, panel, floating);
++    let (pad_top, _) = app
++        .plugin_page(doc)
++        .map_or((0.0, 0.0), |page| page_pad(page, floating));
      let message = failure_label(app, frame, doc, message, width);
-     let row = Rect::new(left, area.y + pad, width, 20.0);
+     let row = Rect::new(left, area.y + pad_top, width, 20.0);
      ui_text(
-@@ -458,6 +462,7 @@ fn draw_ready(app: &mut App, frame: &mut Frame<'_>, doc: DocumentId, area: Rect)
+diff --git a/crates/winc-app/src/view/plugin_page/ready.rs b/crates/winc-app/src/view/plugin_page/ready.rs
+index 71dd7ef994d521dd65b53438ff384c4cf973c9a1..5eea0589834335275083af4b3d45cf6b16c9b9ca 100644
+--- a/crates/winc-app/src/view/plugin_page/ready.rs
++++ b/crates/winc-app/src/view/plugin_page/ready.rs
+@@ -23,6 +23,7 @@ pub(super) fn draw_ready(app: &mut App, frame: &mut Frame<'_>, doc: DocumentId,
          || app
              .plugin_page(doc)
              .is_some_and(|page| page.view.reveal.is_some());
@@ -937,12 +974,14 @@ index 4ab5961b42e4c1c4c08fcbf18a814376d943ca98..f432e2f50b1c7e93fa47504dac1ac442
      let (mut room, reserve) = app.preview.pages.field_room(cached.as_mut(), priority);
      let Some(page) = app.plugin_page_mut(doc) else {
          return;
-@@ -466,7 +471,7 @@ fn draw_ready(app: &mut App, frame: &mut Frame<'_>, doc: DocumentId, area: Rect)
-         return;
+@@ -32,8 +33,8 @@ pub(super) fn draw_ready(app: &mut App, frame: &mut Frame<'_>, doc: DocumentId,
      };
      let (tree, sidebar) = (Arc::clone(tree), page.sidebar || page.section);
--    let (left, width, pad) = page_column(area, tree.wide);
-+    let (left, width, pad) = page_column(area, tree.wide, floating);
+     let docked = page.docked();
+-    let (left, width) = page_column(area, tree.wide, page.panel);
+-    let (pad_top, pad_bottom) = page_pad(page);
++    let (left, width) = page_column(area, tree.wide, page.panel, floating);
++    let (pad_top, pad_bottom) = page_pad(page, floating);
      let mut bars = cached
          .as_mut()
          .map(|old| std::mem::take(&mut old.bars))

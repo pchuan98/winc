@@ -1,5 +1,6 @@
 """Solution model and Winc native page protocol."""
 import json
+from itertools import count
 import fnmatch
 import os
 from pathlib import Path
@@ -13,10 +14,18 @@ SKIP = {".git", ".vs", ".idea", ".svn", "bin", "obj", "node_modules", "testresul
 ITEMS = {"Compile", "Content", "None", "EmbeddedResource", "Page", "Resource", "AdditionalFiles"}
 
 
+TREE_LIMIT = 10_000
+ORDER = ("solution", "deps", "folder", "project", "reference", "file", "package", "error")
+
+
 class Node:
+    keys = count()
+
     def __init__(self, title, kind, path=None):
         self.title, self.kind, self.path = title, kind, path
         self.children = {}
+        self.key = str(next(self.keys))
+        self.pending = kind == "project"
 
     def add(self, title, kind, path=None):
         key = (kind, title.casefold(), path)
@@ -31,10 +40,22 @@ class Node:
                 current = current.add(part, "folder")
         return current
 
-    def walk(self):
-        yield self
+    def ensure_loaded(self):
+        if self.pending:
+            self.pending = False
+            try:
+                index_project(self)
+            except (OSError, ValueError, ET.ParseError) as exc:
+                self.add(str(exc), "error")
+
+    def search(self, query, matches):
+        self.ensure_loaded()
+        found = query in self.title.casefold()
         for child in self.children.values():
-            yield from child.walk()
+            child.search(query, matches)
+            found |= child in matches
+        if found:
+            matches.add(self)
 
 
 def xml(path):
@@ -162,17 +183,13 @@ def load(path):
         if file.suffix.lower() not in PROJECTS:
             parent.add(title or file.name, "file", file)
             continue
-        project = parent.add(title or file.stem, "project", file)
-        try:
-            index_project(project)
-        except (OSError, ValueError, ET.ParseError) as exc:
-            project.add(str(exc), "error")
+        parent.add(title or file.stem, "project", file)
     return solution
 
 
 
 def send(method, **params):
-    body = json.dumps(dict(jsonrpc="2.0", method="winc/" + method, params=params)).encode()
+    body = json.dumps(dict(jsonrpc="2.0", method="winc/" + method, params=params), ensure_ascii=False, separators=(",", ":")).encode()
     sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
     sys.stdout.buffer.flush()
 
@@ -208,33 +225,42 @@ def discover(folder):
 
 
 class Explorer:
-    def __init__(self):
-        self.page = None
-        self.workspace({})
+    def __init__(self, page, place):
+        self.page = page
+        self.workspace(place)
 
     def workspace(self, place):
         self.root = Path(place["path"]) if place and place.get("path") else None
         self.query = ""
         self.expanded = set()
         self.items = {}
-        self.model = None
         self.index = 0
-        if self.page:
-            self.reload()
+        self.reload()
 
     def reload(self):
-        self.search_collapsed = set()
         self.items.clear()
         self.expanded.clear()
-        self.model = None
+        self.roots = []
         try:
             self.files = discover(self.root) if self.root else []
             if not self.files:
                 return self.show([{"type":"text","text":"No .NET project in this workspace."}])
             self.index %= len(self.files)
-            self.model = load(self.files[self.index])
-            self.expanded.add(self.model)
-            self.expanded.update(n for n in self.model.children.values() if n.kind == "folder")
+            if self.page == "explorer":
+                for path in self.files:
+                    if path.suffix.lower() in PROJECTS:
+                        self.roots.append(Node(path.stem, "project", path))
+                    else:
+                        try:
+                            self.roots.append(load(path))
+                        except (OSError, ET.ParseError, ValueError) as exc:
+                            self.roots.append(Node(f"{path.name}: {exc}", "error"))
+            else:
+                self.roots.append(load(self.files[self.index]))
+            first = self.roots[0]
+            if first.kind == "solution":
+                self.expanded.add(first)
+                self.expanded.update(n for n in first.children.values() if n.kind == "folder")
             self.draw()
         except (OSError, ET.ParseError, ValueError) as exc:
             self.show([{"type":"text","text":str(exc)}])
@@ -243,69 +269,91 @@ class Explorer:
         send("render", page=self.page, nodes=nodes)
 
     def draw(self):
-        nodes = [{"type":"input","id":"search","placeholder":"Search solution…","value":self.query}]
-        if len(self.files) > 1:
-            nodes.append({"type":"button","id":"next","text":f"Next solution or project  {self.index+1}/{len(self.files)}"})
+        nodes = []
+        if self.page == "solution":
+            nodes.append({"type":"input","id":"search","placeholder":"Search solution…","value":self.query})
+            if len(self.files) > 1:
+                nodes.append({"type":"button","id":"next","text":f"Next solution or project  {self.index+1}/{len(self.files)}"})
         self.items.clear()
         query = self.query.casefold().strip()
-        rank = ["solution","deps","folder","project","reference","file","package","error"]
-        def visit(node, depth, filtering):
-            match = filtering and query in node.title.casefold()
-            opened = node not in self.search_collapsed if query else node in self.expanded
-            rows = []
-            if opened or filtering:
-                for sub in sorted(node.children.values(), key=lambda n:(rank.index(n.kind),n.title.casefold())):
-                    rows.extend(visit(sub, depth+1, filtering and not match))
-            if filtering and not match and not rows:
-                return []
-            key = "node-" + str(id(node))
-            tree = {"depth": depth,
-                    "folder": node.kind in ("folder", "deps"),
-                    "icon": "project" if node.kind == "reference" else node.kind}
-            if node.children:
-                tree["expanded"] = opened
-            self.items[key] = node
-            row = {"type": "link", "id": key, "text": node.title, "tree": tree}
-            return [row, *rows] if opened else [row]
-        rows = visit(self.model, 0, bool(query))
-        nodes.extend(rows[:1500])
-        if not rows or len(rows)>1500:
-            nodes.append({"type":"text","text":"No matches" if not rows else "Showing 1500 entries. Refine your search."})
+        matches = set()
+        if query:
+            # Search includes projects that have never been opened.
+            for root in self.roots:
+                root.search(query, matches)
+        self.tree_id = "matches" if query else "solution-tree"
+        self.deferred = set()
+        truncated = False
+
+        def visit(node, depth=0):
+            nonlocal truncated
+            self.items[node.key] = node
+            row = {"id": node.key, "text": node.title}
+            if node.kind in ("folder", "deps"):
+                row["icon"] = "winc:folder"
+            elif node.path:
+                row["file"] = node.path.name
+            if node.kind == "project":
+                row["expandOnArrowOnly"] = True
+            if node.pending or node.children:
+                row["expandable"] = True
+                row["expanded"] = bool(query) or node in self.expanded
+                if node.kind == "project" and not row["expanded"]:
+                    self.deferred.add(node)
+                    return row
+                children = []
+                for child in sorted(node.children.values(),
+                                    key=lambda n: (ORDER.index(n.kind), n.title.casefold())):
+                    if query and child not in matches:
+                        continue
+                    if len(self.items) >= TREE_LIMIT or depth >= 31:
+                        truncated = True
+                        break
+                    children.append(visit(child, depth + 1))
+                if children:
+                    row["items"] = children
+            return row
+
+        if query and not matches:
+            nodes.append({"type": "text", "text": "No matches"})
+        else:
+            items = []
+            for root in self.roots:
+                if len(self.items) >= TREE_LIMIT:
+                    truncated = True
+                    break
+                if not query or root in matches:
+                    items.append(visit(root))
+            nodes.append({"type": "tree", "id": self.tree_id, "scrollX": True,
+                          "doubleClick": True, "items": items})
+        if truncated:
+            nodes.append({"type": "text", "text": "Tree limit reached. Refine your search."})
         self.show(nodes)
 
     def event(self, method, params):
-        if method == "winc/initialize":
-            self.workspace(params.get("workspace"))
-        elif method == "winc/workspaceChanged":
-            self.workspace(params)
-        elif method == "winc/pageOpened":
-            self.page = params["page"]
-            self.reload()
-        elif method == "winc/pageClosed":
-            self.page = None
-        elif method == "winc/input" and self.model:
+        if not self.roots:
+            return
+        elif method == "winc/input" and params.get("id") == "search":
             self.query = params.get("value", "")
-            self.search_collapsed.clear()
             self.draw()
-        elif method in ("winc/click", "winc/activate"):
-            key = params.get("id")
-            if key == "next":
-                self.index += 1
-                self.reload()
-            elif node := self.items.get(key):
-                clicks = params.get("clicks", 2)
-                expand = clicks == 1 if params.get("disclosure") else clicks == 2
-                if not expand:
-                    # Winc already focuses the row. Replacing the tree here would
-                    # invalidate the hit target while the second click is in flight.
-                    return
-                elif node.children:
-                    branches = self.search_collapsed if self.query.strip() else self.expanded
-                    branches.symmetric_difference_update([node])
+        elif method == "winc/click" and params.get("id") == "next":
+            self.index += 1
+            self.reload()
+        elif params.get("id") == self.tree_id:
+            node = self.items.get(params.get("item"))
+            if not node:
+                return
+            if method == "winc/change" and params.get("property") == "expanded":
+                if not self.query.strip():
+                    if params.get("value"):
+                        self.expanded.add(node)
+                    else:
+                        self.expanded.discard(node)
+                if params.get("value") and node in self.deferred:
+                    node.ensure_loaded()
                     self.draw()
-                elif node.kind in ("solution", "project") or not node.path:
-                    return
-                elif node.path and node.path.is_file():
+            elif method == "winc/click" and node.kind in ("file", "reference", "project"):
+                if node.path.is_file():
                     send("openFile", path=str(node.path))
                 else:
                     send("notify", message="File not found. Reloading the solution.")
@@ -313,8 +361,23 @@ class Explorer:
 
 
 if __name__ == "__main__":
-    explorer = Explorer()
+    workspace = None
+    views = {}
     while message := receive():
-        if message.get("method") == "winc/exit":
+        method = message.get("method")
+        params = message.get("params") or {}
+        page = params.get("page")
+        if method == "winc/exit":
             break
-        explorer.event(message.get("method"), message.get("params") or {})
+        if method == "winc/initialize":
+            workspace = params.get("workspace")
+        elif method == "winc/workspaceChanged":
+            workspace = params
+            for view in views.values():
+                view.workspace(workspace)
+        elif method == "winc/pageOpened" and page in ("explorer", "solution"):
+            views[page] = Explorer(page, workspace)
+        elif method == "winc/pageClosed":
+            views.pop(page, None)
+        elif page in views:
+            views[page].event(method, params)

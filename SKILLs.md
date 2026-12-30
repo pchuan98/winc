@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Installed Windows Winc 0.3.1030 | CLI accepted the declarative example below. It rejected `new --code` and rejected `"type": "code"` during both check and pack. | Use the installed CLI for declarative plugins. |
 | Release tag `v0.3.1030` at `4e1a8ee9e` | The manifest parser accepts only `declarative` as an explicit type. The contribution list excludes pages. | Inspect this tag to explain release behavior. |
-| [Pinned dev source](https://github.com/DEEIX-AI/winc/tree/7f95c467e3cf118d5b6bc4c274be80fa75dd9c1a) at `7f95c467e` | [VERSION](winc/VERSION) also says 0.3.1030. The parser, CLI and runtime include code plugins. | Use a matching build for code plugin creation, validation, packaging and UI tests. |
+| [Pinned dev source](https://github.com/DEEIX-AI/winc/tree/b19a10b6487b43a9f2ce450acf513a87af50badf) at `b19a10b64` | [VERSION](winc/VERSION) says 0.4.0. The parser, CLI and runtime include code plugins. | Use a matching build for code plugin creation, validation, packaging and UI tests. |
 
 The manifest's `winc` range alone cannot distinguish these builds. Record the tested executable and commit with each release. Do not promise code plugin support based on a version string.
 

@@ -1,5 +1,5 @@
 diff --git a/crates/winc-app/src/app/lifecycle/startup.rs b/crates/winc-app/src/app/lifecycle/startup.rs
-index ef19f38c7f62043626816892e1c57a0cca680f30..f26f76d9bf104e16c15e52fd9c622090fde87510 100644
+index 9e5fb278c087eec2791dd7f9127e4f4567454993..96eb4d1972e6a8a74391856b8dcfd48bac5339c5 100644
 --- a/crates/winc-app/src/app/lifecycle/startup.rs
 +++ b/crates/winc-app/src/app/lifecycle/startup.rs
 @@ -62,7 +62,7 @@ impl App {
@@ -12,10 +12,10 @@ index ef19f38c7f62043626816892e1c57a0cca680f30..f26f76d9bf104e16c15e52fd9c622090
                  saved_config: config.clone(),
                  config_path: None,
 diff --git a/crates/winc-app/src/app/plugins.rs b/crates/winc-app/src/app/plugins.rs
-index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f61215e351 100644
+index 019cd792fae7cecc3ca42d7d9804850fa2cfaabb..898cc8f3b219f42cab27115a4c986f5c9c140a94 100644
 --- a/crates/winc-app/src/app/plugins.rs
 +++ b/crates/winc-app/src/app/plugins.rs
-@@ -144,6 +144,7 @@ pub struct InstalledPlugin {
+@@ -152,6 +152,7 @@ pub struct InstalledPlugin {
      manifest: Result<Plugin, String>,
      assets: Arc<CatalogAssets>,
      development: bool,
@@ -23,7 +23,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
      overridden: bool,
      duplicate: Option<String>,
      docs: docs::PluginDocs,
-@@ -153,6 +154,24 @@ pub struct InstalledPlugin {
+@@ -161,6 +162,24 @@ pub struct InstalledPlugin {
      install_stamp: u64,
  }
  
@@ -48,7 +48,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
  impl InstalledPlugin {
      fn owns_values(&self) -> bool {
          !self.overridden && self.duplicate.is_none()
-@@ -191,6 +210,7 @@ impl InstalledPlugin {
+@@ -199,6 +218,7 @@ impl InstalledPlugin {
              manifest,
              assets: Arc::new(assets),
              development,
@@ -56,7 +56,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
              overridden: false,
              duplicate: None,
              docs,
-@@ -218,6 +238,7 @@ impl InstalledPlugin {
+@@ -226,6 +246,7 @@ impl InstalledPlugin {
              manifest,
              assets: Arc::clone(&self.assets),
              development: self.development,
@@ -64,7 +64,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
              overridden: self.overridden,
              duplicate,
              docs: self.docs.clone(),
-@@ -240,10 +261,7 @@ impl InstalledPlugin {
+@@ -248,10 +269,7 @@ impl InstalledPlugin {
  
      /// 返回标识为 `id` 时本插件的批准记录归属：开发插件按目录单独记录。
      fn approval_key<'a>(&'a self, id: &'a str) -> ApprovalKey<'a> {
@@ -75,8 +75,8 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
 +        approval_scope(id, &self.folder, self.development, self.bundled)
      }
  
-     fn approval(&self) -> Option<PluginApproval> {
-@@ -254,6 +272,7 @@ impl InstalledPlugin {
+     /// 当前清单是否已获完整批准。旧版也会给关闭的官方插件补批工具，只有明确开启过才算完整批准。
+@@ -276,6 +294,7 @@ impl InstalledPlugin {
          Some(PluginApproval {
              folder: self.folder.clone(),
              development: self.development,
@@ -84,7 +84,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
              id: plugin.id.clone(),
              version: plugin.version.clone(),
              permissions: plugin.permissions.clone(),
-@@ -387,6 +406,19 @@ pub struct PluginCatalog {
+@@ -416,6 +435,19 @@ pub struct PluginCatalog {
      problem: Option<String>,
  }
  
@@ -104,16 +104,17 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
  impl PluginCatalog {
      fn plugin_in(&self, folder: &Path) -> Option<&InstalledPlugin> {
          self.plugins.iter().find(|plugin| plugin.folder == folder)
-@@ -394,6 +426,23 @@ impl PluginCatalog {
- 
-     /// 读取已安装的插件。来自相同标识的重复目录只让第一项生效。读取插件目录期间持有其共享锁。
-     pub(crate) fn load(folder: PathBuf, dev: &[PathBuf], active: impl Fn() -> bool) -> Self {
+@@ -426,6 +458,23 @@ impl PluginCatalog {
+         folder: PathBuf,
+         scope: &CatalogScope,
+         active: impl Fn() -> bool,
++    ) -> Self {
 +        let bundled = std::env::current_exe()
 +            .ok()
 +            .and_then(|exe| Some(exe.parent()?.join("bundled-plugins")));
 +        Self::load_with_bundled(
 +            folder,
-+            dev,
++            scope,
 +            bundled.as_deref().zip(BUNDLED_MANIFESTS),
 +            active,
 +        )
@@ -121,14 +122,13 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
 +
 +    fn load_with_bundled(
 +        folder: PathBuf,
-+        dev: &[PathBuf],
++        scope: &CatalogScope,
 +        bundled: Option<(&Path, &str)>,
 +        active: impl Fn() -> bool,
-+    ) -> Self {
+     ) -> Self {
          let _shared = install::share_plugins(&folder);
          let locale = crate::current_locale();
-         let (mut plugins, problem) = match fs::read_dir(&folder) {
-@@ -415,6 +464,49 @@ impl PluginCatalog {
+@@ -449,6 +498,52 @@ impl PluginCatalog {
                  .map(|path| InstalledPlugin::read(path.clone(), true, locale)),
          );
          let id = |plugin: &InstalledPlugin| plugin.manifest.as_ref().ok().map(|m| m.id.clone());
@@ -136,7 +136,10 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
 +            && let Ok(entries) = fs::read_dir(dir)
 +        {
 +            for entry in entries.take_while(|_| active()).flatten() {
-+                if !entry.kind.is_dir() || !install::holds_plugin(&entry.name) {
++                if !entry.kind.is_dir()
++                    || !install::holds_plugin(&entry.name)
++                    || !scope.reads(&entry.path())
++                {
 +                    continue;
 +                }
 +                let Ok(text) = manifest_text(&entry.path().join("plugin.json")) else {
@@ -178,7 +181,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
          plugins
              .sort_by_cached_key(|plugin| (id(plugin), !plugin.development, plugin.folder.clone()));
          let mut previous = None;
-@@ -478,6 +570,7 @@ impl PluginCatalog {
+@@ -503,6 +598,7 @@ impl PluginCatalog {
  pub struct PluginApproval {
      folder: PathBuf,
      development: bool,
@@ -186,7 +189,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
      id: String,
      version: String,
      permissions: Vec<Permission>,
-@@ -487,10 +580,7 @@ pub struct PluginApproval {
+@@ -512,10 +608,7 @@ pub struct PluginApproval {
  impl PluginApproval {
      /// 返回批准记录的归属。
      fn key(&self) -> ApprovalKey<'_> {
@@ -198,7 +201,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
      }
  
      fn project_allowed(&self) -> String {
-@@ -665,7 +755,7 @@ fn status(
+@@ -693,7 +786,7 @@ fn status(
  impl App {
      /// 插件模块是否开启。
      pub(crate) fn plugins_enabled(&self) -> bool {
@@ -207,15 +210,15 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
      }
  
      pub(super) fn plugins_config_changed(&mut self) {
-@@ -775,6 +865,7 @@ impl App {
+@@ -803,6 +896,7 @@ impl App {
          if self.plugins.is_none() || !self.plugins_enabled() {
              self.resume_page_close();
          }
 +        self.prepare_bundled_grants();
+         self.migrate_official_approvals();
+         self.update_official_plugins();
          self.carry_development_approvals();
-         let mut deferred = Vec::new();
-         if let Some(plugins) = self.plugins.as_mut() {
-@@ -877,6 +968,32 @@ impl App {
+@@ -900,6 +994,32 @@ impl App {
          }
      }
  
@@ -248,9 +251,9 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
      pub(crate) fn refresh_plugins(&mut self) {
          let platform = self
              .plugins
-@@ -1067,11 +1184,16 @@ impl App {
-         let current = *self.plugins.as_ref()?.on.get(index)?;
-         let mut summary = vec![current.label().to_owned()];
+@@ -1076,11 +1196,16 @@ impl App {
+         };
+         let mut summary = vec![label.to_owned()];
          let mut details = Vec::new();
 +        if plugin.bundled {
 +            let label = t!("settings-plugin-bundled").to_owned();
@@ -261,12 +264,12 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
          let mut page = winc_layout::PluginPageRow {
              update,
              name: plugin.name().to_owned(),
--            status: current.label().to_owned(),
+-            status: label.to_owned(),
 +            status: summary.join(" · "),
-             on: current == PluginStatus::On,
+             on: tools_only || current == PluginStatus::On,
              docs: plugin.docs.kinds(),
              ..Default::default()
-@@ -1123,6 +1245,7 @@ impl App {
+@@ -1134,6 +1259,7 @@ impl App {
                      details.push(manifest.description.clone());
                  }
                  if !plugin.development
@@ -274,8 +277,8 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
                      && plugin.owns_values()
                      && let Some(source) = self.state.plugin_source(&manifest.id)
                  {
-@@ -1301,7 +1424,7 @@ impl App {
-             self.notify_pending_permissions(&folder);
+@@ -1330,7 +1456,7 @@ impl App {
+             }
              return;
          }
 -        if self.config.plugins_confirm_enable == Some(false) {
@@ -283,10 +286,11 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
              self.approve_plugin(approval);
              return;
          }
-@@ -1422,6 +1545,99 @@ impl App {
-     }
- }
+@@ -1463,3 +1589,101 @@ impl App {
  
+ #[cfg(test)]
+ mod tests;
++
 +#[cfg(test)]
 +#[test]
 +fn bundled_plugins_prefer_development_then_newest_with_builtin_ties() {
@@ -303,7 +307,12 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
 +    };
 +    let digest = make(&bundle.join("test.sample"), "0.2.0");
 +    let load = |dev: &[PathBuf]| {
-+        PluginCatalog::load_with_bundled(user.clone(), dev, Some((&bundle, &digest)), || true)
++        PluginCatalog::load_with_bundled(
++            user.clone(),
++            &CatalogScope::everything(dev),
++            Some((&bundle, &digest)),
++            || true,
++        )
 +    };
 +    let catalog = load(&[]);
 +    assert_eq!(catalog.plugins.len(), 1);
@@ -337,7 +346,7 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
 +    let load = |hash: &str| {
 +        Arc::new(PluginCatalog::load_with_bundled(
 +            dir.path().join("user"),
-+            &[],
++            &CatalogScope::everything(&[]),
 +            Some((dir.path(), hash)),
 +            || true,
 +        ))
@@ -379,12 +388,21 @@ index 1b6c761fc88e77de956241f4ebf564e3f6399ba3..5df4066e261ac3fd361a4947b3e4a2f6
 +            .is_empty()
 +    );
 +}
-+
- #[cfg(test)]
- #[test]
- fn a_declarative_grant_does_not_activate_a_new_main_process() {
+diff --git a/crates/winc-app/src/app/plugins/contributions.rs b/crates/winc-app/src/app/plugins/contributions.rs
+index 8fdb7eb5337ebd91dab56fe3b6129ff8539b9f5b..84e14a37b78f598a64aa243acf9e55d97f77ef27 100644
+--- a/crates/winc-app/src/app/plugins/contributions.rs
++++ b/crates/winc-app/src/app/plugins/contributions.rs
+@@ -451,7 +451,7 @@ impl Contributions {
+             .enumerate()
+             .filter_map(|(index, installed)| {
+                 let status = *plugins.on.get(index)?;
+-                let full = config.plugins_enabled == Some(true) && status == PluginStatus::On;
++                let full = super::module_enabled(config) && status == PluginStatus::On;
+                 let tools_only = !full && official::tools_only(installed, status, config, state);
+                 if !full && !tools_only {
+                     return None;
 diff --git a/crates/winc-app/src/app/plugins/contributions/tests.rs b/crates/winc-app/src/app/plugins/contributions/tests.rs
-index fb838e260cd461170801016ea85533c800869a54..5df744b9fd777678fd41d0e22f230d3416c3233e 100644
+index 1747326f93b62cd035386daf0137a80b54ff8c94..b01e3957400501c455dd5bea1e284aa6df86b4fe 100644
 --- a/crates/winc-app/src/app/plugins/contributions/tests.rs
 +++ b/crates/winc-app/src/app/plugins/contributions/tests.rs
 @@ -14,6 +14,7 @@ fn manifest(id: &str, entries: &str) -> InstalledPlugin {
@@ -396,10 +414,10 @@ index fb838e260cd461170801016ea85533c800869a54..5df744b9fd777678fd41d0e22f230d34
          duplicate: None,
          docs: Default::default(),
 diff --git a/crates/winc-app/src/app/plugins/git.rs b/crates/winc-app/src/app/plugins/git.rs
-index 1abcc4727dd22eb84aeb1d0e01207f59069a3e7d..c2d247b17fe2587a3e44a850e3a29f48a3642099 100644
+index 990af41a6cbd5a7e5d2a66c99b90bead85cd73c8..06dc5da628baf6cca1c395af409210d4b8b8f8d8 100644
 --- a/crates/winc-app/src/app/plugins/git.rs
 +++ b/crates/winc-app/src/app/plugins/git.rs
-@@ -399,7 +399,7 @@ impl App {
+@@ -410,7 +410,7 @@ impl App {
      }
  
      pub(super) fn plugin_git_update(&self, plugin: &InstalledPlugin) -> Option<PluginGitUpdate> {
@@ -409,7 +427,7 @@ index 1abcc4727dd22eb84aeb1d0e01207f59069a3e7d..c2d247b17fe2587a3e44a850e3a29f48
          }
          let manifest = plugin.manifest.as_ref().ok()?;
 diff --git a/crates/winc-app/src/app/plugins/grants.rs b/crates/winc-app/src/app/plugins/grants.rs
-index db3b5507b38d359bb7d28772acd46990c91f44a6..aa295ff564ed1eea2dbd14fec2e097276d6a792e 100644
+index e1f81d05da7012595ebddbf9e8a004be550bbfda..431de58e1e014d9f27c7e17300e1d4206998e351 100644
 --- a/crates/winc-app/src/app/plugins/grants.rs
 +++ b/crates/winc-app/src/app/plugins/grants.rs
 @@ -36,7 +36,9 @@ impl App {
@@ -424,35 +442,36 @@ index db3b5507b38d359bb7d28772acd46990c91f44a6..aa295ff564ed1eea2dbd14fec2e09727
              && let Some(grants) =
                  self.state
 diff --git a/crates/winc-app/src/app/plugins/hidden.rs b/crates/winc-app/src/app/plugins/hidden.rs
-index 5e2c5f6503f06441e2b3403c8a32becf6e2713ea..4f9fd0a8617f6de105989fa3c7dd71d3b87151d2 100644
+index ac4347ea6d267ecb4809ad8f109543f6d0b45dfb..528272049a523543ba3ce8b9d1c50ca4be03c0e9 100644
 --- a/crates/winc-app/src/app/plugins/hidden.rs
 +++ b/crates/winc-app/src/app/plugins/hidden.rs
-@@ -157,7 +157,7 @@ pub(super) fn blocked(
+@@ -160,7 +160,7 @@ pub(super) fn blocked(
      if !manifest.compatible {
          return Some(Blocked::Incompatible);
      }
--    let global = global.get(&manifest.id).copied().unwrap_or(false);
-+    let global = global.get(&manifest.id).copied().unwrap_or(plugin.bundled);
+-    let enabled = global.get(&manifest.id) == Some(&true);
++    let enabled = global.get(&manifest.id).copied().unwrap_or(plugin.bundled);
      let requested = project.and_then(|project| {
          let active = project.active.get(&manifest.id)?;
          Some((&project.root, *active))
-diff --git a/crates/winc-app/src/app/plugins/install.rs b/crates/winc-app/src/app/plugins/install.rs
-index 149ada323755f72eb612214266bad87a12c9aaa3..a0424a70b68f6daa933ba6f48261f52df1dbf5bb 100644
---- a/crates/winc-app/src/app/plugins/install.rs
-+++ b/crates/winc-app/src/app/plugins/install.rs
-@@ -1316,6 +1316,7 @@ impl App {
-                         id: id.clone(),
-                         folder: folder.clone(),
-                         development: false,
-+                        bundled: false,
-                         version,
-                         permissions,
-                         change: None,
+diff --git a/crates/winc-app/src/app/plugins/official.rs b/crates/winc-app/src/app/plugins/official.rs
+index 30b2dbaba5bd7804abd52ff19d2d4a73bc523ab8..8f306ad6f346da0c26e849f937f3c91937cc52a7 100644
+--- a/crates/winc-app/src/app/plugins/official.rs
++++ b/crates/winc-app/src/app/plugins/official.rs
+@@ -248,7 +248,7 @@ pub(super) fn tools_only(
+         return false;
+     }
+     let off = match status {
+-        PluginStatus::On => config.plugins_enabled != Some(true),
++        PluginStatus::On => !super::module_enabled(config),
+         PluginStatus::Off | PluginStatus::ProjectOff | PluginStatus::ProjectPending => true,
+         _ => false,
+     };
 diff --git a/crates/winc-app/src/app/plugins/updates.rs b/crates/winc-app/src/app/plugins/updates.rs
-index b610e61147648700449565e17e9fc4d883514a41..afc388dc81c2d8b390ce58a5a0afee9b405d22fe 100644
+index 3bb37473415c753b030079918f1964c85c072490..6ddfde4b409a06edef5891d37dc589e7827251e7 100644
 --- a/crates/winc-app/src/app/plugins/updates.rs
 +++ b/crates/winc-app/src/app/plugins/updates.rs
-@@ -434,7 +434,7 @@ impl App {
+@@ -435,7 +435,7 @@ impl App {
          catalog
              .plugins
              .iter()
@@ -461,7 +480,7 @@ index b610e61147648700449565e17e9fc4d883514a41..afc388dc81c2d8b390ce58a5a0afee9b
              .filter_map(|plugin| {
                  let manifest = plugin.manifest.as_ref().ok()?;
                  let id = &manifest.id;
-@@ -734,7 +734,11 @@ impl App {
+@@ -736,7 +736,11 @@ impl App {
          &self,
          plugin: &InstalledPlugin,
      ) -> (bool, Option<&PluginUpdate>) {
@@ -475,19 +494,19 @@ index b610e61147648700449565e17e9fc4d883514a41..afc388dc81c2d8b390ce58a5a0afee9b
          }
          let Some(id) = plugin.manifest.as_ref().ok().map(|manifest| &manifest.id) else {
 diff --git a/crates/winc-app/src/lib.rs b/crates/winc-app/src/lib.rs
-index 7882574c9405400dd75bdb493cb1fac8dbf42671..2069da6179af7c68ef2b4be60a704a80fd3b834c 100644
+index 8ed02d8d648e935d598da0b06584fb2414e5bff0..0d3506e74f9802ac3d0975dea072ef3ceb1e2ef3 100644
 --- a/crates/winc-app/src/lib.rs
 +++ b/crates/winc-app/src/lib.rs
-@@ -283,7 +283,7 @@ pub fn run() {
+@@ -291,7 +291,7 @@ pub fn run() {
      let opened = open_launch_targets(
          &mut editor,
          &args,
--        config.plugins_enabled == Some(true) && !args.one_off(),
-+        app::plugins::module_enabled(&config) && !args.one_off(),
+-        config.plugins_enabled == Some(true) && !one_off,
++        app::plugins::module_enabled(&config) && !one_off,
      );
      for problem in &opened.problems {
          eprintln!("winc: {problem}");
-@@ -335,7 +335,7 @@ pub fn run() {
+@@ -342,7 +342,7 @@ pub fn run() {
              &mut editor,
              standalone.or(session),
              backup_root.as_deref(),
@@ -497,10 +516,10 @@ index 7882574c9405400dd75bdb493cb1fac8dbf42671..2069da6179af7c68ef2b4be60a704a80
      };
      let silent = bench.silent();
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index 7321507b2789bba812a3427e28ea5921b62775e5..9dc007f53d1134785f8766eb731c6a014817c11a 100644
+index 2810f4603ec0615a7855e5165ee8fca6fb42cd5e..b747ef8978cf4e690d554a1f876cd2e2e1ff2554 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
-@@ -1200,6 +1200,7 @@ settings-plugin-hidden-host-arch = The host’s processor architecture isn’t k
+@@ -1411,6 +1411,7 @@ settings-plugin-hidden-host-arch = The host’s processor architecture isn’t k
  settings-plugin-hidden-local-plugin = Uses the plugin folder, so it only runs on this computer
  settings-plugin-overridden = Overridden by development plugin
  settings-plugin-development = Development
@@ -509,10 +528,10 @@ index 7321507b2789bba812a3427e28ea5921b62775e5..9dc007f53d1134785f8766eb731c6a01
  settings-plugin-unknown-language = Unknown language { $id }
  settings-plugin-language-limit = Language definition limit reached for { $id }
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index 1262d85efbeb56cdcbeb499ffecd1063a75c996a..6aff05c7b13223aa7b492fe1a971f6f6e47a6aa6 100644
+index b7c39d09319cb321c2bf6ce93e906e9a8fa505ee..f1faf9142456a2bcee78d45a9be3dae6edb03019 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
-@@ -1179,6 +1179,7 @@ settings-plugin-hidden-host-arch = 尚未识别运行主机的处理器架构
+@@ -1381,6 +1381,7 @@ settings-plugin-hidden-host-arch = 尚未识别运行主机的处理器架构
  settings-plugin-hidden-local-plugin = 引用了插件目录，只能在本机运行
  settings-plugin-overridden = 已被开发插件覆盖
  settings-plugin-development = 开发

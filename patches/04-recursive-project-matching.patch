@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/plugins/interface/root.rs b/crates/winc-app/src/app/plugins/interface/root.rs
-index a494879003c081dc8e48333c559d8812db0a51cc..2cfa057fcb8f44b66a41c7e5e51d15819e894e0b 100644
+index 11e716616956614a780d0ee8b5c3db4116cfee51..b059a9949f6958d7a092d105f8927dc2475b3d8b 100644
 --- a/crates/winc-app/src/app/plugins/interface/root.rs
 +++ b/crates/winc-app/src/app/plugins/interface/root.rs
-@@ -107,6 +107,33 @@ fn scan(
+@@ -111,6 +111,33 @@ fn scan(
          let mut frontier = vec![root.to_path_buf()];
          for (index, segment) in segments.iter().enumerate() {
              let last = index + 1 == segments.len();

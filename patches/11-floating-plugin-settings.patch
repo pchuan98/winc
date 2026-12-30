@@ -1,31 +1,19 @@
 diff --git a/crates/winc-app/src/app/plugins.rs b/crates/winc-app/src/app/plugins.rs
-index 566573a6b0133725b218ab34867b3fba5ede9e53..1b6c761fc88e77de956241f4ebf564e3f6399ba3 100644
+index b11f30a44e02c46598e3054ce9560e2fdcd13fb7..019cd792fae7cecc3ca42d7d9804850fa2cfaabb 100644
 --- a/crates/winc-app/src/app/plugins.rs
 +++ b/crates/winc-app/src/app/plugins.rs
-@@ -1109,13 +1109,14 @@ impl App {
+@@ -1126,7 +1126,8 @@ impl App {
                  }
                  if plugin.owns_values() {
-                     let saved = self.config.plugins_settings.get(&manifest.id);
--                    page.changed = manifest.settings.iter().any(|setting| {
--                        if setting.is_secret() {
--                            let state = self.plugin_secret_state(&manifest.id, &setting.key);
--                            return state == secrets::SecretState::Set;
--                        }
--                        setting.value(saved) != &setting.default
--                    });
-+                    page.changed = self.floats_changed(manifest)
-+                        || manifest.settings.iter().any(|setting| {
-+                            if setting.is_secret() {
-+                                let state = self.plugin_secret_state(&manifest.id, &setting.key);
-+                                return state == secrets::SecretState::Set;
-+                            }
-+                            setting.value(saved) != &setting.default
-+                        });
+                     page.own = self.own_plugin_values(&manifest.id).is_some();
+-                    page.changed = self.plugin_settings_changed(manifest);
++                    page.changed =
++                        self.floats_changed(manifest) || self.plugin_settings_changed(manifest);
                  }
                  page.description.clone_from(&manifest.description);
                  if !manifest.description.is_empty() {
 diff --git a/crates/winc-app/src/app/plugins/settings.rs b/crates/winc-app/src/app/plugins/settings.rs
-index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0925dd662 100644
+index 47097b107dc62ad70cfe243713ce52f721e7b0c7..0d33456016f3e95fd91dc748a556c0c0ca95a345 100644
 --- a/crates/winc-app/src/app/plugins/settings.rs
 +++ b/crates/winc-app/src/app/plugins/settings.rs
 @@ -1,5 +1,6 @@
@@ -33,17 +21,17 @@ index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0
  
 +mod floating;
  mod page;
+ pub(super) mod project;
  mod shown;
- 
-@@ -40,6 +41,7 @@ impl App {
-                                     _ => 0,
-                                 },
+@@ -57,6 +58,7 @@ impl App {
+                                     visible,
+                                 }
                              })
 +                            .chain(floating::rows(plugin))
                              .collect()
                      })
              })
-@@ -187,10 +189,11 @@ impl App {
+@@ -212,10 +214,11 @@ impl App {
  
      /// 返回设置项是否可编辑。
      pub(crate) fn plugin_value_editable(&self, row: Setting) -> bool {
@@ -59,7 +47,7 @@ index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0
      }
  
      /// 返回机密设置行 `row` 的状态，不是机密设置时返回 `None`。
-@@ -223,6 +226,9 @@ impl App {
+@@ -254,6 +257,9 @@ impl App {
      }
  
      pub(in crate::app) fn plugin_value_changed(&self, row: Setting) -> bool {
@@ -69,7 +57,7 @@ index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0
          self.plugin_setting(row).is_some_and(|(id, setting)| {
              if setting.is_secret() {
                  return self.plugin_secret_state(id, &setting.key) == SecretState::Set;
-@@ -238,6 +244,14 @@ impl App {
+@@ -266,6 +272,14 @@ impl App {
  
      pub(in crate::app) fn reset_plugin_value(&mut self, row: Setting) {
          self.settings_cancel_field();
@@ -84,8 +72,8 @@ index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0
          let Some((id, setting)) = self.plugin_setting(row) else {
              return;
          };
-@@ -281,18 +295,22 @@ impl App {
-             .filter(|setting| setting.is_secret())
+@@ -304,17 +318,24 @@ impl App {
+             .filter(|setting| setting.is_secret() && !own)
              .map(|setting| setting.key.clone())
              .collect();
 +        let floats = self.reset_all_floats(index);
@@ -93,11 +81,12 @@ index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0
              self.settings.selected = Setting::PluginHeader(index);
              self.clear_plugin_secrets(&id, secrets);
          }
--        if self.config.plugins_settings.remove(&id).is_some() {
-+        if self.config.plugins_settings.remove(&id).is_some() || floats {
+-        if self.write_plugin_values(&id, keys) {
++        if self.write_plugin_values(&id, keys) || floats {
              self.settings.selected = Setting::PluginHeader(index);
--            self.save_plugin_values();
-+            self.save_floats();
++            if floats {
++                self.save_floats();
++            }
          }
      }
  
@@ -109,7 +98,7 @@ index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0
          if setting == Setting::GithubToken {
              return Some(self.github_token_text());
          }
-@@ -485,6 +503,13 @@ impl App {
+@@ -481,6 +502,13 @@ impl App {
      }
  
      pub(in crate::app) fn commit_plugin_field(&mut self, row: Setting) {
@@ -125,10 +114,10 @@ index 1e797c15f7d65ece4d9051faebe69b5aee67ddf2..46bc6a51780bca5c234ee0ced7a455a0
          };
 diff --git a/crates/winc-app/src/app/plugins/settings/floating.rs b/crates/winc-app/src/app/plugins/settings/floating.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a834c3f6c86b89a4968dd0d4b70ff24d0a86d13
+index 0000000000000000000000000000000000000000..dd1e3089998f3dcfc74839ffa3c7786d67ab6c27
 --- /dev/null
 +++ b/crates/winc-app/src/app/plugins/settings/floating.rs
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,198 @@
 +//! Host-owned fields for floating keybindings. Keep overrides in keyboard.floating.
 +use super::*;
 +
@@ -186,6 +175,8 @@ index 0000000000000000000000000000000000000000..3a834c3f6c86b89a4968dd0d4b70ff24
 +                },
 +                description: hint.to_owned(),
 +                checks: 0,
++                lsp: false,
++                visible: true,
 +            });
 +        }
 +    }
@@ -213,7 +204,7 @@ index 0000000000000000000000000000000000000000..3a834c3f6c86b89a4968dd0d4b70ff24
 +
 +impl App {
 +    pub(super) fn float_field(&self, row: Setting) -> Option<(&str, &'static str, &Json)> {
-+        let Setting::PluginValue(index, at, plugin::SettingType::String) = row else {
++        let Setting::PluginValue(index, at, plugin::SettingType::String, _) = row else {
 +            return None;
 +        };
 +        let installed = self.plugin_at(index)?;
@@ -326,7 +317,7 @@ index 0000000000000000000000000000000000000000..3a834c3f6c86b89a4968dd0d4b70ff24
 +    }
 +}
 diff --git a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
-index 4e2a8b3b08afb239a6e6c01638d4af6a3f6242e9..ae7514e0a9c5cda6cbefd3ba9869bf0a30336213 100644
+index 68f94c7ff3c30f5f27d253b84469c15e47d528d9..15da793b4a3010716ef8917b43dd66aeb3cf8d60 100644
 --- a/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
 +++ b/crates/winc-app/src/app/snapshot/settings/plugins/key_when.rs
 @@ -221,6 +221,37 @@ fn floating_terminal_is_not_a_panel_or_editor_tab() {
@@ -368,10 +359,10 @@ index 4e2a8b3b08afb239a6e6c01638d4af6a3f6242e9..ae7514e0a9c5cda6cbefd3ba9869bf0a
      let group = app.terminal.group_at;
      assert!(app.terminal.is_float(group));
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index 5f5016eeb93fec263181751f99195b2af5c4bb3a..7321507b2789bba812a3427e28ea5921b62775e5 100644
+index fa15f7f5bb52451755a5b17fae5a1b8b2070cd08..2810f4603ec0615a7855e5165ee8fca6fb42cd5e 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
-@@ -233,6 +233,14 @@ settings-close-tab-on-double-click = Double-Click to Close Tabs
+@@ -336,6 +336,14 @@ settings-close-tab-on-double-click = Double-Click to Close Tabs
  settings-rename-on-tab-click = Rename on Tab Click
  settings-new-file-on-double-click = Double-Click Tab Bar to Create File
  settings-background-image = Image
@@ -387,10 +378,10 @@ index 5f5016eeb93fec263181751f99195b2af5c4bb3a..7321507b2789bba812a3427e28ea5921
  settings-floating-opacity = Plugin overlay opacity
  settings-window-opacity-desc = Windows with custom title bars. Text and icons stay sharp.
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index eecf2265097da8f9b6d2206e3259aa4547de9cae..1262d85efbeb56cdcbeb499ffecd1063a75c996a 100644
+index 72dc90850b14c0ef71d466203cfc8a9514f6cc10..b7c39d09319cb321c2bf6ce93e906e9a8fa505ee 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
-@@ -233,6 +233,14 @@ settings-close-tab-on-double-click = 双击关闭标签页
+@@ -333,6 +333,14 @@ settings-close-tab-on-double-click = 双击关闭标签页
  settings-rename-on-tab-click = 单击标签页时重命名
  settings-new-file-on-double-click = 双击标签栏新建文件
  settings-background-image = 图片

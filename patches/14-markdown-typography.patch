@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/lifecycle/appearance.rs b/crates/winc-app/src/app/lifecycle/appearance.rs
-index b16a445dae7ab0c0aac6bbec3201dea1aaa32f31..c5c0cc39f66ca65fe0ad59956f91d436b7b43bc0 100644
+index f3086e298ceb8415dee165cd5daa7eb0d83ea33d..5578760154c982ef685cdec4773afcfee76c3362 100644
 --- a/crates/winc-app/src/app/lifecycle/appearance.rs
 +++ b/crates/winc-app/src/app/lifecycle/appearance.rs
-@@ -374,6 +374,12 @@ pub(crate) fn font_set(config: &Config) -> FontSet {
+@@ -380,6 +380,12 @@ pub(crate) fn font_set(config: &Config) -> FontSet {
      let prose = fonts.add(FontStack::proportional(configured_fonts(
          &config.markdown_font,
      )));
@@ -16,7 +16,7 @@ index b16a445dae7ab0c0aac6bbec3201dea1aaa32f31..c5c0cc39f66ca65fe0ad59956f91d436
      fonts
  }
 diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
-index c2f852440d5c7b88d6c558d00eddbdcfef229548..782fc8e22f63b843aee35009196e14cbaff04870 100644
+index 06337af4eeefc8e782701239474a659c42e0c99b..583be72e1d3ba8799cbafb6da1ba16d846214be5 100644
 --- a/crates/winc-app/src/app/lifecycle/events.rs
 +++ b/crates/winc-app/src/app/lifecycle/events.rs
 @@ -224,6 +224,7 @@ impl ApplicationHandler<UserEvent> for App {
@@ -28,7 +28,7 @@ index c2f852440d5c7b88d6c558d00eddbdcfef229548..782fc8e22f63b843aee35009196e14cb
          .into_iter()
          .filter(|&(_, _, own)| own)
 diff --git a/crates/winc-app/src/app/preview/markdown/laid.rs b/crates/winc-app/src/app/preview/markdown/laid.rs
-index 2372f53ba017c7cf122aaf31fd218c84f2a2ea13..b3106735e81ff6dacb9e69a51e9b2d9192c2b8c4 100644
+index cb37330134b8da813c74be6ea71ba61ad63d4d13..7ebb79f9182c86bf2984497dfbe7069e86a1fbad 100644
 --- a/crates/winc-app/src/app/preview/markdown/laid.rs
 +++ b/crates/winc-app/src/app/preview/markdown/laid.rs
 @@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
@@ -40,7 +40,7 @@ index 2372f53ba017c7cf122aaf31fd218c84f2a2ea13..b3106735e81ff6dacb9e69a51e9b2d91
  
  pub(crate) use winc_typeset::{DETAILS, Memo};
  
-@@ -156,6 +156,7 @@ pub(crate) type Point = (f32, f32, f32);
+@@ -158,6 +158,7 @@ pub(crate) type Point = (f32, f32, f32);
  /// 决定排版结果的外部条件：任何一项变了都要整份重排。
  #[derive(Debug, Clone, Copy, PartialEq)]
  pub(crate) struct Key {
@@ -48,7 +48,7 @@ index 2372f53ba017c7cf122aaf31fd218c84f2a2ea13..b3106735e81ff6dacb9e69a51e9b2d91
      /// 正文宽度（逻辑像素，已减去两侧留白）。
      pub(crate) width: f32,
      /// 正文字号（逻辑像素）。
-@@ -548,7 +549,7 @@ pub(crate) fn lay_out(
+@@ -556,7 +557,7 @@ pub(crate) fn lay_out(
                  stale[i] = true;
              }
              // 沿用的结果已经释放了要画的项，而这一块在需要保留的范围内：重新排版。
@@ -57,7 +57,7 @@ index 2372f53ba017c7cf122aaf31fd218c84f2a2ea13..b3106735e81ff6dacb9e69a51e9b2d91
              let top = y + below.map_or(0.0, |below: f32| below.max(margin));
              let wanted = |laid: &LaidBlock| {
                  let needed = near
-@@ -578,7 +579,7 @@ pub(crate) fn lay_out(
+@@ -586,7 +587,7 @@ pub(crate) fn lay_out(
              };
              starts.push(chars);
              chars += laid.chars;
@@ -66,7 +66,7 @@ index 2372f53ba017c7cf122aaf31fd218c84f2a2ea13..b3106735e81ff6dacb9e69a51e9b2d91
              if let Some(below) = below {
                  y += f32::max(below, margin_top);
              }
-@@ -1477,3 +1478,43 @@ fn marks(block: &LaidBlock, muted: Color) -> Vec<(usize, &str)> {
+@@ -1489,3 +1490,43 @@ fn marks(block: &LaidBlock, muted: Color) -> Vec<(usize, &str)> {
      }
      marks
  }
@@ -131,10 +131,10 @@ index a8719aa82c13872f145e943ea93f8d4d6043df0f..cc7902022857c392fa6629abfc80f156
          surface: p.editor_bg,
          accent: p.accent,
 diff --git a/crates/winc-app/src/app/settings/adopt.rs b/crates/winc-app/src/app/settings/adopt.rs
-index 1678ba55e788bee36f215cb6300578d9de6ac704..bb1d71a354ee1e642832ae03e14dbaf2763499b7 100644
+index 233c96d14985d1a24a77c534b9f417a9cf7525b3..359fd0184713ec8ab00c034150a1e7eb0f93da39 100644
 --- a/crates/winc-app/src/app/settings/adopt.rs
 +++ b/crates/winc-app/src/app/settings/adopt.rs
-@@ -21,6 +21,7 @@ impl App {
+@@ -28,6 +28,7 @@ impl App {
          let fonts = (old.editor_font != new.editor_font || old.ui_font != new.ui_font)
              || (old.editor_size != new.editor_size || old.ui_size != new.ui_size)
              || (old.terminal_font != new.terminal_font || old.terminal_size != new.terminal_size)
@@ -143,7 +143,7 @@ index 1678ba55e788bee36f215cb6300578d9de6ac704..bb1d71a354ee1e642832ae03e14dbaf2
              || (old.ui_font_weight != new.ui_font_weight
                  || old.editor_font_weight != new.editor_font_weight
 diff --git a/crates/winc-app/src/app/settings/fonts.rs b/crates/winc-app/src/app/settings/fonts.rs
-index d4895bfa4cb1fa444fc4c0acd0f7e33235f54c1d..667c9ae4725bfd88276a599bb576f08d67f4ce2f 100644
+index 6d53c9379e3ecbccb0f20ddd2b06d7851e811adf..85c47c9075ad1829216fc25303058c5fe0caebb7 100644
 --- a/crates/winc-app/src/app/settings/fonts.rs
 +++ b/crates/winc-app/src/app/settings/fonts.rs
 @@ -24,6 +24,7 @@ impl App {
@@ -160,21 +160,21 @@ index d4895bfa4cb1fa444fc4c0acd0f7e33235f54c1d..667c9ae4725bfd88276a599bb576f08d
              Setting::TerminalFont => &self.config.terminal_font,
 +            Setting::MarkdownCodeFont => &self.config.markdown_code_font,
              Setting::MarkdownFont => &self.config.markdown_font,
-             _ => &self.config.editor_font,
-         }
-@@ -46,6 +48,7 @@ impl App {
+             Setting::EditorFontFeatures => &self.config.editor_font_features,
+             Setting::TerminalFontFeatures => &self.config.terminal_font_features,
+@@ -48,6 +50,7 @@ impl App {
          match setting {
              Setting::UiFont => &mut self.config.ui_font,
              Setting::TerminalFont => &mut self.config.terminal_font,
 +            Setting::MarkdownCodeFont => &mut self.config.markdown_code_font,
              Setting::MarkdownFont => &mut self.config.markdown_font,
-             _ => &mut self.config.editor_font,
-         }
+             Setting::EditorFontFeatures => &mut self.config.editor_font_features,
+             Setting::TerminalFontFeatures => &mut self.config.terminal_font_features,
 diff --git a/crates/winc-app/src/app/settings/formatters.rs b/crates/winc-app/src/app/settings/formatters.rs
-index 4e5d4cd513d8e0523696e6eed937e62796b342fa..70f40dfaab0cd40c7f9b07d5f634109ba009af6e 100644
+index 357c41a1bfc3e0d0f488ae82678e93f32b6e5965..2feebac6cdc7f01aa4fa0df25ba5386e638d6dad 100644
 --- a/crates/winc-app/src/app/settings/formatters.rs
 +++ b/crates/winc-app/src/app/settings/formatters.rs
-@@ -748,6 +748,7 @@ impl App {
+@@ -755,6 +755,7 @@ impl App {
              | Setting::UiFont
              | Setting::EditorFont
              | Setting::TerminalFont
@@ -183,11 +183,11 @@ index 4e5d4cd513d8e0523696e6eed937e62796b342fa..70f40dfaab0cd40c7f9b07d5f634109b
                  let target = match setting {
                      Setting::Language => MenuTarget::Locale,
 diff --git a/crates/winc-app/src/app/settings/stepper.rs b/crates/winc-app/src/app/settings/stepper.rs
-index 8df2e30368f9e4af1977562341a5e99b8b831f9b..249caffc24f98dc1d06b56f2c7f44e27767fed5b 100644
+index 2bcbfd4fabe59e0dface7f1af8eb636b74800213..6c74be0db651ca1fcb777e96156153f4d3dc9f23 100644
 --- a/crates/winc-app/src/app/settings/stepper.rs
 +++ b/crates/winc-app/src/app/settings/stepper.rs
-@@ -64,6 +64,105 @@ fn line_height_text(ratio: f32) -> String {
-     text
+@@ -162,6 +162,105 @@ impl Number {
+     }
  }
  
 +// None as the default gives the control an Auto position below its minimum.
@@ -292,7 +292,7 @@ index 8df2e30368f9e4af1977562341a5e99b8b831f9b..249caffc24f98dc1d06b56f2c7f44e27
  impl App {
      pub(crate) fn opacity_value(&self, setting: Setting) -> f32 {
          match setting {
-@@ -103,6 +202,20 @@ impl App {
+@@ -344,6 +443,20 @@ impl App {
  
      /// 返回数值设置当前的显示值，以及是否已到范围的下限、上限（到限的一侧按钮变淡）。
      pub(crate) fn setting_value(&self, setting: Setting) -> (String, bool, bool) {
@@ -310,12 +310,12 @@ index 8df2e30368f9e4af1977562341a5e99b8b831f9b..249caffc24f98dc1d06b56f2c7f44e27
 +            let value = scales[usize::from(i.min(5))];
 +            return (value.to_string(), value <= 0.5, value >= 4.);
 +        }
-         let (value, range) = match setting {
-             Setting::EditorSize => (
-                 self.config.editor_size.unwrap_or(CODE_FONT),
-@@ -191,6 +304,25 @@ impl App {
+         let Some(number) = self.stepper_number(setting) else {
+             return (String::new(), true, true);
+         };
+@@ -433,6 +546,25 @@ impl App {
  
-     /// 把字号、行高、制表符长度这类数值设置调大（`up` 为 `true`）或调小一档，并写回配置。
+     /// 将设置调大（`up` 为 `true`）或调小一档，并写回配置。
      pub(in crate::app) fn settings_adjust(&mut self, setting: Setting, up: bool) {
 +        if let Setting::MarkdownHeadingScale(i) = setting {
 +            let defaults = winc_typeset::Typography::default().heading_scales;
@@ -336,14 +336,14 @@ index 8df2e30368f9e4af1977562341a5e99b8b831f9b..249caffc24f98dc1d06b56f2c7f44e27
 +            self.request_redraw();
 +            return;
 +        }
-         match setting {
-             Setting::EditorSize => {
-                 let current = self.config.editor_size.unwrap_or(CODE_FONT);
+         if let Some(number) = self.stepper_number(setting) {
+             if matches!(&self.settings.error, Some((s, _)) if *s == setting) {
+                 self.settings.error = None;
 diff --git a/crates/winc-app/src/app/settings/switches.rs b/crates/winc-app/src/app/settings/switches.rs
-index 7b034d0277cd4e2803da8211014ae75e53c94daa..449d25b790bdfe3ca7d29552b91849f31195a0b6 100644
+index 53571ded95e7b522521087c6412606dc375cb02f..96611e396ce2c1e1c4b5e5e82e8a65994f8058a5 100644
 --- a/crates/winc-app/src/app/settings/switches.rs
 +++ b/crates/winc-app/src/app/settings/switches.rs
-@@ -76,6 +76,9 @@ impl App {
+@@ -86,6 +86,9 @@ impl App {
              Setting::PreviewOnClick => self.config.preview_on_click == Some(true),
              Setting::RemoteImages => self.config.markdown_remote_images != Some(false),
              Setting::MarkdownFitTables => self.config.markdown_fit_tables == Some(true),
@@ -353,7 +353,7 @@ index 7b034d0277cd4e2803da8211014ae75e53c94daa..449d25b790bdfe3ca7d29552b91849f3
              Setting::MarkdownLineNumbers => self.config.markdown_line_numbers != Some(false),
              Setting::MarkdownStrictBreaks => self.config.markdown_strict_breaks == Some(true),
              Setting::MarkdownFrontVertical => self.config.markdown_front_vertical == Some(true),
-@@ -272,6 +275,9 @@ impl App {
+@@ -316,6 +319,9 @@ impl App {
              Setting::PreviewOnClick => self.config.preview_on_click = Some(on),
              Setting::RemoteImages => self.config.markdown_remote_images = Some(on),
              Setting::MarkdownFitTables => self.config.markdown_fit_tables = Some(on),
@@ -364,10 +364,10 @@ index 7b034d0277cd4e2803da8211014ae75e53c94daa..449d25b790bdfe3ca7d29552b91849f3
              Setting::MarkdownStrictBreaks => self.config.markdown_strict_breaks = Some(on),
              Setting::MarkdownFrontVertical => self.config.markdown_front_vertical = Some(on),
 diff --git a/crates/winc-app/src/app/snapshot/preview/markdown.rs b/crates/winc-app/src/app/snapshot/preview/markdown.rs
-index 2e7d413fa04c421811ac9545571aec2090226d47..e8a6f043afacf8bd8dee9ade3d2f999508f7bd4d 100644
+index 6f8cb4371399c623bdec9de08b9a5fe2f5ea0531..546cc3af0bf334f160b48f07ba3b2bdcd5a921c4 100644
 --- a/crates/winc-app/src/app/snapshot/preview/markdown.rs
 +++ b/crates/winc-app/src/app/snapshot/preview/markdown.rs
-@@ -294,3 +294,56 @@ fn pinned_toc_prevents_wide_table_left_bleed() {
+@@ -395,3 +395,56 @@ fn a_wide_diagram_opens_and_zooms_in_the_full_view() {
  
      let _ = std::fs::remove_dir_all(&dir);
  }
@@ -425,12 +425,12 @@ index 2e7d413fa04c421811ac9545571aec2090226d47..e8a6f043afacf8bd8dee9ade3d2f9995
 +    );
 +}
 diff --git a/crates/winc-app/src/app/snapshot/settings/appearance.rs b/crates/winc-app/src/app/snapshot/settings/appearance.rs
-index 6d624fc03df2a9a5c72f42529582ccb6619ac166..880233dfe0a41863c0390a7f430504a7168258fe 100644
+index d3f1119f02ee674a82e6aada6ae36e79c0f7dc8d..b1fd5629a1ff177864a3a8c8477bcddeb373c5bc 100644
 --- a/crates/winc-app/src/app/snapshot/settings/appearance.rs
 +++ b/crates/winc-app/src/app/snapshot/settings/appearance.rs
-@@ -313,3 +313,25 @@ fn vscode_theme_preview_cancel_save_copy_and_replace() {
-     assert_eq!(*saved.palette, *app.palette);
-     std::fs::remove_dir_all(root).unwrap();
+@@ -353,3 +353,25 @@ fn toggle_word_wrap_applies_per_pane_without_mutating_config() {
+ 
+     let _ = std::fs::remove_dir_all(&dir);
  }
 +
 +#[test]
@@ -455,10 +455,10 @@ index 6d624fc03df2a9a5c72f42529582ccb6619ac166..880233dfe0a41863c0390a7f430504a7
 +    assert!(app.config.markdown_heading_scales.is_none());
 +}
 diff --git a/crates/winc-app/src/view/plugin_page/typeset.rs b/crates/winc-app/src/view/plugin_page/typeset.rs
-index 2eecb84c2a198c63a55d5ca0fc3bd829a7152653..4733e8fad7fa0a05c3f3d1e1d0a0c5a9c23bb330 100644
+index d3ca1f08c380e1dbedc30e4d17d02458737b402a..f5bb69bdbcca77cb4d2e8be3e18cf6c1772b4fe7 100644
 --- a/crates/winc-app/src/view/plugin_page/typeset.rs
 +++ b/crates/winc-app/src/view/plugin_page/typeset.rs
-@@ -99,6 +99,7 @@ pub(super) fn lay(
+@@ -97,6 +97,7 @@ pub(super) fn lay(
          frame: measure.frame,
          base: job.size,
          prose: PROSE_FONT,
@@ -467,10 +467,10 @@ index 2eecb84c2a198c63a55d5ca0fc3bd829a7152653..4733e8fad7fa0a05c3f3d1e1d0a0c5a9
          surface: measure.base,
          accent: p.accent,
 diff --git a/crates/winc-app/src/view/preview/markdown.rs b/crates/winc-app/src/view/preview/markdown.rs
-index 3ba6ccbb89ee7dde6c8672ad3fbe8df1c57bdd97..08517054c7a8a6533a93a6588c317c5784dd26af 100644
+index cee5d01b237df0eafd2aa8458720f7d2d32afee7..9592fba3a74ad7f07cc698cebc9a08ed9e10f047 100644
 --- a/crates/winc-app/src/view/preview/markdown.rs
 +++ b/crates/winc-app/src/view/preview/markdown.rs
-@@ -138,12 +138,17 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+@@ -155,12 +155,17 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
      let Some(parsed) = app.preview.markdown.parsed.clone() else {
          return;
      };
@@ -489,7 +489,7 @@ index 3ba6ccbb89ee7dde6c8672ad3fbe8df1c57bdd97..08517054c7a8a6533a93a6588c317c57
      let width = (area.w - pad * 2.0).clamp(1.0, widest).floor();
      let left = (area.x + (area.w - width) / 2.0).round();
      // 有标题列表时正文左侧为指示条留出位置，留白不足时正文右移并变窄。钉住的列表占一列，
-@@ -196,6 +201,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+@@ -230,6 +235,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
      };
      let base = body_size(app);
      let key = Key {
@@ -497,7 +497,7 @@ index 3ba6ccbb89ee7dde6c8672ad3fbe8df1c57bdd97..08517054c7a8a6533a93a6588c317c57
          width,
          base,
          text: p.text,
-@@ -877,7 +883,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
+@@ -928,7 +934,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
          });
          let point = (x, y + shift, h);
          // 段落之后的空行上组字使用正文的字体，不沿用上方标题的字体。
@@ -519,10 +519,10 @@ index a009fe5347c2cb5021e0480ac82d7a90f47c2aeb..b104a876ced7d43dde568e6928a34934
          surface: p.editor_bg,
          accent: p.accent,
 diff --git a/crates/winc-app/src/view/settings.rs b/crates/winc-app/src/view/settings.rs
-index bb5b69ffa25466ee5edf308d69ea62f6cceb5533..f53403d079127a242448099915e60b9071d9a10a 100644
+index 138030add682d557e540abf0db469c1a41de9625..3dc7ba7ef21772624d103ea24135b9699c85a31f 100644
 --- a/crates/winc-app/src/view/settings.rs
 +++ b/crates/winc-app/src/view/settings.rs
-@@ -1036,6 +1036,10 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
+@@ -981,6 +981,10 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
              app.config.terminal_font.clone(),
              t!("settings-terminal-font-default"),
          ),
@@ -534,10 +534,10 @@ index bb5b69ffa25466ee5edf308d69ea62f6cceb5533..f53403d079127a242448099915e60b90
              app.config.markdown_font.clone(),
              t!("settings-markdown-font-default"),
 diff --git a/crates/winc-config/src/config.rs b/crates/winc-config/src/config.rs
-index 081ee5a5ae87f7844c1cdd5615ff9c98d967ef60..53ea37820bc73fbb918b82cb8d218145466be9ad 100644
+index bf3d8a90d11cfb2e3b015bc74299292baafb431e..99479cf26b06e54c300d29c2fd8dd576e90a8fab 100644
 --- a/crates/winc-config/src/config.rs
 +++ b/crates/winc-config/src/config.rs
-@@ -278,6 +278,57 @@ pub struct Config {
+@@ -304,6 +304,57 @@ pub struct Config {
      ///
      /// 可用范围见 [`Config::EDITOR_SIZE_RANGE`]。
      pub markdown_size: Option<f32>,
@@ -595,31 +595,12 @@ index 081ee5a5ae87f7844c1cdd5615ff9c98d967ef60..53ea37820bc73fbb918b82cb8d218145
      /// Markdown 预览是否显示行号，默认为是：可编辑的预览在左侧写原文行号，其余预览在代码块中
      /// 写从 1 起的行号。
      pub markdown_line_numbers: Option<bool>,
-@@ -1275,6 +1326,18 @@ impl Config {
-                         && let Some(servers) = servers.take()
-                     {
-                         (!servers.is_empty()).then_some(Json::Object(servers))
-+                    } else if name == "markdown"
-+                        && matches!(field.hint, Hint::Object)
-+                        && let Some((_, base)) = original
-+                        && changed(field)
-+                    {
-+                        // Keep unrecognized keys and concurrent edits to sibling style properties.
-+                        plugins::merge_object(
-+                            (field.write)(self).as_ref(),
-+                            (field.write)(base).as_ref(),
-+                            old.and_then(|o| o.get(field.key)),
-+                            false,
-+                        )
-                     } else if name == "plugins" && changed(field) {
-                         original.map_or_else(
-                             || (field.write)(self),
-diff --git a/crates/winc-config/src/config/fields.rs b/crates/winc-config/src/config/fields.rs
-index beec3b2898171d6850c6326d05ebe01b521c1db6..5b559a7e6ef2d8c95ccd83b267cb2906ef6fedba 100644
---- a/crates/winc-config/src/config/fields.rs
-+++ b/crates/winc-config/src/config/fields.rs
-@@ -353,7 +353,98 @@ const TREE: &[Field] = &[
- ];
+diff --git a/crates/winc-config/src/config/fields/markdown.rs b/crates/winc-config/src/config/fields/markdown.rs
+index 498676b2eb10d83b0b6aef270552ad831589b45e..1f95f03c842537510ae37a7e164d8c773d71858f 100644
+--- a/crates/winc-config/src/config/fields/markdown.rs
++++ b/crates/winc-config/src/config/fields/markdown.rs
+@@ -3,7 +3,98 @@
+ use super::*;
  
  /// `markdown` 一节。
 +macro_rules! metric {
@@ -700,7 +681,7 @@ index beec3b2898171d6850c6326d05ebe01b521c1db6..5b559a7e6ef2d8c95ccd83b267cb2906
 +    metric!("indent", markdown_blockquote_indent, 0.0..=4.0),
 +];
 +const MD_LINK: &[Field] = &[bool_field!("underline", markdown_link_underline)];
- const MARKDOWN: &[Field] = &[
+ pub(super) const MARKDOWN: &[Field] = &[
 +    metric!("lineHeight", markdown_line_height, 1.0..=3.0),
 +    metric!("letterSpacing", markdown_letter_spacing, -1.0..=6.0),
 +    metric!("paragraphSpacing", markdown_paragraph_spacing, 0.0..=4.0),
@@ -715,7 +696,7 @@ index beec3b2898171d6850c6326d05ebe01b521c1db6..5b559a7e6ef2d8c95ccd83b267cb2906
 +    group_field!("blockquote", MD_BLOCKQUOTE),
 +    group_field!("link", MD_LINK),
      Field {
-         key: "splitPreviewPosition",
+         key: "defaultView",
          hint: Hint::String,
 diff --git a/crates/winc-config/src/config/plugins.rs b/crates/winc-config/src/config/plugins.rs
 index 8ba7eced70eb9f09ef8d71781623f9110f0910b9..5360ddbd0b9c7e7028793f40adb52f8f0f914249 100644
@@ -730,15 +711,46 @@ index 8ba7eced70eb9f09ef8d71781623f9110f0910b9..5360ddbd0b9c7e7028793f40adb52f8f
      new: Option<&Json>,
      base: Option<&Json>,
      old: Option<&Json>,
+diff --git a/crates/winc-config/src/config/save.rs b/crates/winc-config/src/config/save.rs
+index 405b2185a4d03a2cef8e7f695c58fb1e145c8fd3..93f0dd1a53a6e993920403a7d26e080c673fd12a 100644
+--- a/crates/winc-config/src/config/save.rs
++++ b/crates/winc-config/src/config/save.rs
+@@ -20,7 +20,7 @@ impl Config {
+     /// - 相对 `base` 修改过的项写 `self` 中的值，`self` 中没有值的项不写出。
+     /// - 没有修改的项和节按原文件写出，包括读入时报告并忽略的值（例如超出范围的值）。
+     /// - 不认识的键原样保留：节内的键写在该节已知的项之后，顶层的键写在最后。
+-    fn render(
++    pub(super) fn render(
+         &self,
+         original: Option<(&BTreeMap<String, Json>, &Config)>,
+         mut servers: Option<BTreeMap<String, Json>>,
+@@ -77,6 +77,18 @@ impl Config {
+                         && let Some(servers) = servers.take()
+                     {
+                         (!servers.is_empty()).then_some(Json::Object(servers))
++                    } else if name == "markdown"
++                        && matches!(field.hint, Hint::Object)
++                        && let Some((_, base)) = original
++                        && changed(field)
++                    {
++                        // Keep unrecognized keys and concurrent edits to sibling style properties.
++                        plugins::merge_object(
++                            (field.write)(self).as_ref(),
++                            (field.write)(base).as_ref(),
++                            old.and_then(|o| o.get(field.key)),
++                            false,
++                        )
+                     } else if name == "plugins" && changed(field) {
+                         original.map_or_else(
+                             || (field.write)(self),
 diff --git a/crates/winc-config/src/config/tests.rs b/crates/winc-config/src/config/tests.rs
-index 11006e28021665cdf2ab06c0fa7b37f9608b3500..80786618ae06ebb05aa4c146bbb18634ab090315 100644
+index 25af96fe17f0a0339f90b95fce91c5eb48d2f7be..06724f068cd463afb61e7caa2a63d33c7e27df7f 100644
 --- a/crates/winc-config/src/config/tests.rs
 +++ b/crates/winc-config/src/config/tests.rs
-@@ -746,3 +746,48 @@ fn remote_default_server_dir_and_env_round_trip() {
-     assert_eq!(reparsed.remote_server_dir, config.remote_server_dir);
-     assert_eq!(reparsed.remote_env, config.remote_env);
+@@ -861,6 +861,36 @@ fn files_encoding_and_fallbacks_round_trip() {
+     );
  }
-+
+ 
 +#[test]
 +fn markdown_typography_round_trip_and_invalid_values() {
 +    let (c, errors) = Config::parse(
@@ -769,6 +781,14 @@ index 11006e28021665cdf2ab06c0fa7b37f9608b3500..80786618ae06ebb05aa4c146bbb18634
 +    );
 +}
 +
+ #[test]
+ fn code_actions_on_save_resolve_and_round_trip() {
+     let user_text = r#"{
+@@ -908,3 +938,18 @@ fn code_actions_on_save_resolve_and_round_trip() {
+     assert!(reparsed_problems.is_empty(), "{reparsed_problems:?}");
+     assert_eq!(reparsed.code_actions_on_save, user.code_actions_on_save);
+ }
++
 +#[test]
 +fn markdown_typography_preserves_other_nested_settings() {
 +    let disk = Json::parse(r#"{"markdown":{"code":{"future":1,"size":17}}}"#).unwrap();
@@ -784,13 +804,13 @@ index 11006e28021665cdf2ab06c0fa7b37f9608b3500..80786618ae06ebb05aa4c146bbb18634
 +    assert_eq!(saved.markdown_code_line_height, Some(2.));
 +}
 diff --git a/crates/winc-i18n/locales/en-US/settings.ftl b/crates/winc-i18n/locales/en-US/settings.ftl
-index 9dc007f53d1134785f8766eb731c6a014817c11a..e5185a199b011c0c6ace67c6dd78aee702ff0fe8 100644
+index b747ef8978cf4e690d554a1f876cd2e2e1ff2554..7f88c2ca53501980c63a9073ad3e1010637bc9d1 100644
 --- a/crates/winc-i18n/locales/en-US/settings.ftl
 +++ b/crates/winc-i18n/locales/en-US/settings.ftl
-@@ -1376,3 +1376,39 @@ settings-plugin-code-program-missing = { $program } wasn’t found
- settings-plugin-code-exited = { $name } stopped unexpectedly (exit code { $code }).
- settings-plugin-code-killed = { $name } stopped unexpectedly.
- settings-plugin-code-flood = { $name } sent too many invalid messages and was stopped.
+@@ -1607,3 +1607,39 @@ settings-stepper-number = Enter a number
+ settings-stepper-integer = Enter a whole number
+ settings-stepper-precision = Use up to two decimal places
+ settings-stepper-range = Enter a value in the range { $range }
 +
 +config-markdown-heading-scales = { $name } requires six heading scales.
 +settings-md-auto = Auto
@@ -828,13 +848,13 @@ index 9dc007f53d1134785f8766eb731c6a014817c11a..e5185a199b011c0c6ace67c6dd78aee7
 +settings-md-h5 = H5 font scale
 +settings-md-h6 = H6 font scale
 diff --git a/crates/winc-i18n/locales/zh-CN/settings.ftl b/crates/winc-i18n/locales/zh-CN/settings.ftl
-index 6aff05c7b13223aa7b492fe1a971f6f6e47a6aa6..0a89578858b0fe2242d73ba55ac2bdf56d16ec3d 100644
+index f1faf9142456a2bcee78d45a9be3dae6edb03019..6675da5d3b33592e87715f2d628bea7f4c0dd28d 100644
 --- a/crates/winc-i18n/locales/zh-CN/settings.ftl
 +++ b/crates/winc-i18n/locales/zh-CN/settings.ftl
-@@ -1355,3 +1355,39 @@ settings-plugin-code-program-missing = 找不到程序 { $program }
- settings-plugin-code-exited = 「{ $name }」意外停止（退出码 { $code }）。
- settings-plugin-code-killed = 「{ $name }」意外停止。
- settings-plugin-code-flood = 「{ $name }」发来过多无效消息，已被停止。
+@@ -1577,3 +1577,39 @@ settings-stepper-number = 请输入有效的数值
+ settings-stepper-integer = 请输入整数
+ settings-stepper-precision = 最多保留两位小数
+ settings-stepper-range = 请输入 { $range } 范围内的数值
 +
 +config-markdown-heading-scales = { $name } 需要六个标题倍率。
 +settings-md-auto = 自动
@@ -872,10 +892,10 @@ index 6aff05c7b13223aa7b492fe1a971f6f6e47a6aa6..0a89578858b0fe2242d73ba55ac2bdf5
 +settings-md-h5 = H5 字号倍率
 +settings-md-h6 = H6 字号倍率
 diff --git a/crates/winc-layout/src/settings.rs b/crates/winc-layout/src/settings.rs
-index 3fb9fa24599c9547fa7df4aa8294612b034627fe..9eacf7d7d4c9591579d145ebcaed6799ae840cb9 100644
+index 8be82cc8d5b36c494db11aa84f04654701ce2266..cf479d27a367f99f021e8bffbf79439c2f42f708 100644
 --- a/crates/winc-layout/src/settings.rs
 +++ b/crates/winc-layout/src/settings.rs
-@@ -247,8 +247,59 @@ pub enum Setting {
+@@ -290,8 +290,59 @@ pub enum Setting {
      SplitPreviewPosition,
      /// Markdown 预览正文的字体（`markdown.font`）。
      MarkdownFont,
@@ -936,10 +956,10 @@ index 3fb9fa24599c9547fa7df4aa8294612b034627fe..9eacf7d7d4c9591579d145ebcaed6799
      MarkdownLineNumbers,
      /// Markdown 预览中段落里的单个换行按空格连接（`markdown.strictLineBreaks`）。
 diff --git a/crates/winc-layout/src/settings/controls.rs b/crates/winc-layout/src/settings/controls.rs
-index 72fbc2b78ffae5bf4b95946964e7dbfce236a680..e4a98e03f827f710e6719434577336d4794548fc 100644
+index 347fef2424142c0cf67562ca6f6df407a1180a1e..b0f4c1fae40873175c665d8b8045077e9e567eb1 100644
 --- a/crates/winc-layout/src/settings/controls.rs
 +++ b/crates/winc-layout/src/settings/controls.rs
-@@ -120,6 +120,7 @@ impl Setting {
+@@ -152,6 +152,7 @@ impl Setting {
              Setting::EditorFont
              | Setting::UiFont
              | Setting::TerminalFont
@@ -947,7 +967,7 @@ index 72fbc2b78ffae5bf4b95946964e7dbfce236a680..e4a98e03f827f710e6719434577336d4
              | Setting::MarkdownFont => SettingControl::Font,
              Setting::EditorSize
              | Setting::EditorLineHeight
-@@ -133,6 +134,28 @@ impl Setting {
+@@ -167,6 +168,28 @@ impl Setting {
              | Setting::TerminalLineHeight
              | Setting::TerminalFontWeight
              | Setting::MarkdownSize
@@ -974,9 +994,9 @@ index 72fbc2b78ffae5bf4b95946964e7dbfce236a680..e4a98e03f827f710e6719434577336d4
 +            | Setting::MarkdownBlockquoteBarWidth
 +            | Setting::MarkdownBlockquoteIndent
              | Setting::TabWidth
-             | Setting::MaxTabs
-             | Setting::GitScanDepth
-@@ -202,6 +225,8 @@ impl Setting {
+             | Setting::TerminalScrollback
+             | Setting::TerminalMinimumContrast
+@@ -251,6 +274,8 @@ impl Setting {
              | Setting::SmoothScrolling
              | Setting::RemoteImages
              | Setting::MarkdownFitTables
@@ -986,10 +1006,10 @@ index 72fbc2b78ffae5bf4b95946964e7dbfce236a680..e4a98e03f827f710e6719434577336d4
              | Setting::MarkdownStrictBreaks
              | Setting::MarkdownFrontVertical
 diff --git a/crates/winc-layout/src/settings/names.rs b/crates/winc-layout/src/settings/names.rs
-index 40c34ee7bd731d2755ca0512232c601fdd4114a9..d3d63d4c496f5bd42ee14df794f135bd5a366cae 100644
+index f014d22f9ed9aed349fc64e923f7c3d1a637a6c5..f10155b50339faaa993ed090b9d3bc3eb8dbf55c 100644
 --- a/crates/winc-layout/src/settings/names.rs
 +++ b/crates/winc-layout/src/settings/names.rs
-@@ -112,8 +112,34 @@ impl Setting {
+@@ -126,8 +126,34 @@ impl Setting {
              S::TextWidth => "markdown.textWidth",
              S::MarkdownFitTables => "markdown.fitTablesToTextWidth",
              S::SplitPreviewPosition => "markdown.splitPreviewPosition",
@@ -1024,7 +1044,7 @@ index 40c34ee7bd731d2755ca0512232c601fdd4114a9..d3d63d4c496f5bd42ee14df794f135bd
              S::MarkdownLineNumbers => "markdown.lineNumbers",
              S::MarkdownStrictBreaks => "markdown.strictLineBreaks",
              S::MarkdownFrontVertical => "markdown.frontVertical",
-@@ -369,8 +395,41 @@ impl Setting {
+@@ -415,8 +441,41 @@ impl Setting {
              Setting::TextWidth => t!("settings-text-width"),
              Setting::MarkdownFitTables => t!("settings-markdown-fit-tables"),
              Setting::SplitPreviewPosition => t!("settings-split-preview-position"),
@@ -1067,81 +1087,16 @@ index 40c34ee7bd731d2755ca0512232c601fdd4114a9..d3d63d4c496f5bd42ee14df794f135bd
              Setting::MarkdownStrictBreaks => t!("settings-markdown-strict-breaks"),
              Setting::MarkdownFrontVertical => t!("settings-markdown-front-vertical"),
 diff --git a/crates/winc-layout/src/settings/pages.rs b/crates/winc-layout/src/settings/pages.rs
-index 349b1ca57133b6d3b463cfec89533c69fb239893..50680c1ad527c9de15d04924fc21b3a797ef4d17 100644
+index f35429da106a38c939d84aee6c004852b98c9d2e..99e6895b1e61d35426a4997144b13996ef1c6c7e 100644
 --- a/crates/winc-layout/src/settings/pages.rs
 +++ b/crates/winc-layout/src/settings/pages.rs
-@@ -356,11 +356,63 @@ impl SettingsPage {
-             SettingsPage::Markdown => vec![
-                 group(
-                     t!("settings-group-font"),
--                    vec![S::MarkdownFont, S::MarkdownSize],
-+                    vec![
-+                        S::MarkdownFont,
-+                        S::MarkdownSize,
-+                        S::MarkdownLineHeight,
-+                        S::MarkdownLetterSpacing,
-+                        S::MarkdownParagraphSpacing,
-+                        S::MarkdownFontWeight,
-+                    ],
-                 ),
-                 group(
-                     t!("settings-group-layout"),
--                    vec![S::TextWidth, S::MarkdownFitTables, S::SplitPreviewPosition],
-+                    vec![
-+                        S::TextWidth,
-+                        S::MarkdownMaxWidth,
-+                        S::MarkdownPadding,
-+                        S::MarkdownFitTables,
-+                        S::SplitPreviewPosition,
-+                    ],
-+                ),
-+                group(
-+                    t!("settings-md-headings"),
-+                    vec![
-+                        S::MarkdownHeadingFontWeight,
-+                        S::MarkdownHeadingScale(0),
-+                        S::MarkdownHeadingScale(1),
-+                        S::MarkdownHeadingScale(2),
-+                        S::MarkdownHeadingScale(3),
-+                        S::MarkdownHeadingScale(4),
-+                        S::MarkdownHeadingScale(5),
-+                        S::MarkdownHeadingLineHeight,
-+                        S::MarkdownHeadingBefore,
-+                        S::MarkdownHeadingAfter,
-+                        S::MarkdownHeadingDivider,
-+                    ],
-+                ),
-+                group(
-+                    t!("settings-md-code"),
-+                    vec![
-+                        S::MarkdownCodeFont,
-+                        S::MarkdownCodeSize,
-+                        S::MarkdownCodeLineHeight,
-+                        S::MarkdownCodePadding,
-+                        S::MarkdownInlineCodeScale,
-+                    ],
-+                ),
-+                group(
-+                    t!("settings-md-elements"),
-+                    vec![
-+                        S::MarkdownListIndent,
-+                        S::MarkdownListSpacing,
-+                        S::MarkdownTableScale,
-+                        S::MarkdownTableLineHeight,
-+                        S::MarkdownTablePadding,
-+                        S::MarkdownBlockquoteBarWidth,
-+                        S::MarkdownBlockquoteIndent,
-+                        S::MarkdownLinkUnderline,
-+                    ],
-                 ),
-                 group(
-                     t!("settings-group-rendering"),
-@@ -748,7 +800,32 @@ impl Setting {
-             | S::FindInFiles => SettingsPage::Files,
-             S::AutoReveal => SettingsPage::Files,
+@@ -340,8 +340,33 @@ impl Setting {
+             | S::DebugEnabled => SettingsPage::Advanced,
+             S::ConfigKey(_) | S::ProjectConfigKey(_) => SettingsPage::General,
              S::MarkdownFont
 +            | S::MarkdownCodeFont
              | S::MarkdownSize
+             | S::MarkdownDefaultView
 +            | S::MarkdownLineHeight
 +            | S::MarkdownLetterSpacing
 +            | S::MarkdownParagraphSpacing
@@ -1169,11 +1124,81 @@ index 349b1ca57133b6d3b463cfec89533c69fb239893..50680c1ad527c9de15d04924fc21b3a7
              | S::TextWidth
              | S::MarkdownFitTables
              | S::MarkdownLineNumbers
+diff --git a/crates/winc-layout/src/settings/pages/sections.rs b/crates/winc-layout/src/settings/pages/sections.rs
+index c7eac05aedc80e7cf75b4112e99e8f2d33908020..f10ea5d3438fafd761b500589e4be2211f848b0a 100644
+--- a/crates/winc-layout/src/settings/pages/sections.rs
++++ b/crates/winc-layout/src/settings/pages/sections.rs
+@@ -297,11 +297,63 @@ fn markdown() -> Vec<Section> {
+     vec![
+         group(
+             t!("settings-group-font"),
+-            vec![S::MarkdownFont, S::MarkdownSize],
++            vec![
++                S::MarkdownFont,
++                S::MarkdownSize,
++                S::MarkdownLineHeight,
++                S::MarkdownLetterSpacing,
++                S::MarkdownParagraphSpacing,
++                S::MarkdownFontWeight,
++            ],
+         ),
+         group(
+             t!("settings-group-layout"),
+-            vec![S::MarkdownDefaultView, S::TextWidth, S::MarkdownFitTables],
++            vec![
++                S::TextWidth,
++                S::MarkdownMaxWidth,
++                S::MarkdownPadding,
++                S::MarkdownFitTables,
++                S::MarkdownDefaultView,
++            ],
++        ),
++        group(
++            t!("settings-md-headings"),
++            vec![
++                S::MarkdownHeadingFontWeight,
++                S::MarkdownHeadingScale(0),
++                S::MarkdownHeadingScale(1),
++                S::MarkdownHeadingScale(2),
++                S::MarkdownHeadingScale(3),
++                S::MarkdownHeadingScale(4),
++                S::MarkdownHeadingScale(5),
++                S::MarkdownHeadingLineHeight,
++                S::MarkdownHeadingBefore,
++                S::MarkdownHeadingAfter,
++                S::MarkdownHeadingDivider,
++            ],
++        ),
++        group(
++            t!("settings-md-code"),
++            vec![
++                S::MarkdownCodeFont,
++                S::MarkdownCodeSize,
++                S::MarkdownCodeLineHeight,
++                S::MarkdownCodePadding,
++                S::MarkdownInlineCodeScale,
++            ],
++        ),
++        group(
++            t!("settings-md-elements"),
++            vec![
++                S::MarkdownListIndent,
++                S::MarkdownListSpacing,
++                S::MarkdownTableScale,
++                S::MarkdownTableLineHeight,
++                S::MarkdownTablePadding,
++                S::MarkdownBlockquoteBarWidth,
++                S::MarkdownBlockquoteIndent,
++                S::MarkdownLinkUnderline,
++            ],
+         ),
+         group(
+             t!("settings-group-writing"),
 diff --git a/crates/winc-theme/src/lib.rs b/crates/winc-theme/src/lib.rs
-index 64cfd040818020e976de655d58f4a80c46a8f115..81161d05a361e3079fb2d9e2b9c3ce79a80ec846 100644
+index a7d96f780f7d9e89e7a16f6940eb9e80605eb177..57c0557060537546940e4014940cc162dfa93dd8 100644
 --- a/crates/winc-theme/src/lib.rs
 +++ b/crates/winc-theme/src/lib.rs
-@@ -764,6 +764,8 @@ pub const TERMINAL_FONT: FontKind = FontKind::Custom(0);
+@@ -890,6 +890,8 @@ pub const TERMINAL_FONT: FontKind = FontKind::Custom(0);
  
  /// Markdown 预览正文的字体种类：注册的第二组字体。
  pub const PROSE_FONT: FontKind = FontKind::Custom(1);
@@ -1183,7 +1208,7 @@ index 64cfd040818020e976de655d58f4a80c46a8f115..81161d05a361e3079fb2d9e2b9c3ce79
  /// 运行期的字号和行高（逻辑像素）。
  ///
 diff --git a/crates/winc-typeset/src/block.rs b/crates/winc-typeset/src/block.rs
-index b03766d364409df2512ff4380488fadeb6ae9800..1b45ca94e0d1774654f689cc4b34016f54b75c03 100644
+index 0e4337c0cedcbc09a119eebad505e366d835ecc8..fa1446c9b7e8771f2ef36d35c53c70c3669b478c 100644
 --- a/crates/winc-typeset/src/block.rs
 +++ b/crates/winc-typeset/src/block.rs
 @@ -16,7 +16,7 @@ impl Cx<'_, '_> {
@@ -1237,7 +1262,7 @@ index b03766d364409df2512ff4380488fadeb6ae9800..1b45ca94e0d1774654f689cc4b34016f
          let (bar_color, env) = match alert {
              Some(alert) => (Colors::alert(self.dark, alert), env),
              None => (
-@@ -256,8 +258,9 @@ impl Cx<'_, '_> {
+@@ -257,8 +259,9 @@ impl Cx<'_, '_> {
          Para {
              size: self.base,
              bold: false,
@@ -1332,10 +1357,10 @@ index a5f4760c9f084b21f29c4047c51df19390ba7fea..90fd47efb2d8dd3979bb183ddeec1d46
                  span: Some(Span {
                      start: self.chars,
 diff --git a/crates/winc-typeset/src/diagram.rs b/crates/winc-typeset/src/diagram.rs
-index ddc0f8e8eed8382fd8f86966723d47b5d95585ee..d995d044330ba86a75d8efa75f2e3fe3e0b83f0a 100644
+index 6f99dbc312abea3eaa15b9fdce18c850ed0125b7..7ba597b0a251e9c1703513ba835d9547955e28bb 100644
 --- a/crates/winc-typeset/src/diagram.rs
 +++ b/crates/winc-typeset/src/diagram.rs
-@@ -407,6 +407,7 @@ impl Cx<'_, '_> {
+@@ -418,6 +418,7 @@ impl Cx<'_, '_> {
      /// 同 [`Cx::label`]，`bold` 为真时使用粗体。
      fn styled_label(&mut self, text: &str, size: f32, color: Color, max: f32, bold: bool) -> Label {
          let para = Para {
@@ -1344,7 +1369,7 @@ index ddc0f8e8eed8382fd8f86966723d47b5d95585ee..d995d044330ba86a75d8efa75f2e3fe3
              bold,
              color,
 diff --git a/crates/winc-typeset/src/inline.rs b/crates/winc-typeset/src/inline.rs
-index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c966205dfe 100644
+index 29d2c558864c61de19738bee59994a630b80e122..d1f02e09474f139cdc58129cd7e82316060607fe 100644
 --- a/crates/winc-typeset/src/inline.rs
 +++ b/crates/winc-typeset/src/inline.rs
 @@ -7,7 +7,7 @@ use std::ops::Range;
@@ -1354,9 +1379,9 @@ index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c9
 -use cpui_render::{Color, Direction, Font, FontKind, Rect};
 +use cpui_render::{Color, Direction, Font, Rect};
  use winc_core::text::shaping::needs_shaping;
- use winc_preview::markdown::{Align, IMAGE_MARK, Inline, Length, Style};
+ use winc_preview::markdown::{Align, IMAGE_MARK, Inline, Length, Style, math};
  
-@@ -153,7 +153,7 @@ impl Cx<'_, '_> {
+@@ -161,7 +161,7 @@ impl Cx<'_, '_> {
          let note = style.has(Style::NOTE);
          let (sup, sub) = (style.has(Style::SUP), style.has(Style::SUB));
          let size = if code {
@@ -1365,7 +1390,7 @@ index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c9
          } else if note || sup || sub {
              para.size * 0.75
          } else if style.has(Style::SMALL) {
-@@ -161,8 +161,12 @@ impl Cx<'_, '_> {
+@@ -169,8 +169,12 @@ impl Cx<'_, '_> {
          } else {
              para.size
          };
@@ -1380,7 +1405,7 @@ index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c9
              font = font.bold();
          }
          font.italic = style.has(Style::EMPHASIS);
-@@ -522,7 +526,9 @@ impl Cx<'_, '_> {
+@@ -561,7 +565,9 @@ impl Cx<'_, '_> {
              .flatten();
          let mut top = y;
          let mut first_baseline = None;
@@ -1391,7 +1416,7 @@ index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c9
          let mut prev_end = 0;
          for line in lines {
              // 块文字里：`<br>`、硬换行处换行，自动折行处不插入字符。
-@@ -606,7 +612,7 @@ impl Cx<'_, '_> {
+@@ -645,7 +651,7 @@ impl Cx<'_, '_> {
                      x: pen,
                      baseline,
                      text: "".into(),
@@ -1400,7 +1425,7 @@ index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c9
                      color: para.color,
                      span: Some(Span {
                          start: self.chars,
-@@ -756,7 +762,10 @@ impl Cx<'_, '_> {
+@@ -795,7 +801,10 @@ impl Cx<'_, '_> {
                      );
                  }
              }
@@ -1413,7 +1438,7 @@ index 973cc2eb0684f55a25a9821a5d04e87795ffdd08..66c8205342b57baeddbfdef52b2d36c9
                  out.push(Item::Fill {
                      rect: Rect::new(start, baseline + st.font.size * 0.12, end - start, thick),
 diff --git a/crates/winc-typeset/src/lib.rs b/crates/winc-typeset/src/lib.rs
-index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6ed7ab3552 100644
+index ba81d0b5dc5fbdb6d9d66466e82fddb57667ef87..f49d138a3567a90810618a80afb79acbd7b2c83b 100644
 --- a/crates/winc-typeset/src/lib.rs
 +++ b/crates/winc-typeset/src/lib.rs
 @@ -9,6 +9,9 @@ use std::hash::Hash;
@@ -1426,7 +1451,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
  use cpui_render::{Color, Font, FontKind, Frame, Rect, Stroke};
  use winc_preview::image::{Picture, Pixels};
  use winc_preview::markdown::{Alert, Align, Block, Inline, Item as ListItem, SourceMap, Style};
-@@ -139,9 +142,6 @@ fn rounded_frame(rect: Rect, radius: f32) -> Vec<Stroke> {
+@@ -180,9 +183,6 @@ fn rounded_frame(rect: Rect, radius: f32) -> Vec<Stroke> {
      ]
  }
  
@@ -1436,7 +1461,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
  /// 可横向滚动的表格下方为滚动条留出的高度（逻辑像素）。
  pub const SCROLL_BAR_ROOM: f32 = 10.0;
  
-@@ -662,6 +662,8 @@ pub struct Cx<'a, 'f> {
+@@ -703,6 +703,8 @@ pub struct Cx<'a, 'f> {
      pub base: f32,
      /// 正文的字体种类：应用用 `FontSet::add` 注册的正文字体。
      pub prose: FontKind,
@@ -1445,7 +1470,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
      /// 返回语法标记对应的颜色，用于代码的高亮。
      pub token: &'a dyn Fn(TokenKind) -> Color,
      /// 编辑区的底色，图的填充色由它与强调色混合得到。
-@@ -957,6 +959,7 @@ struct Para {
+@@ -1007,6 +1009,7 @@ struct Para {
      size: f32,
      /// 是否加粗（行内代码不加粗）。
      bold: bool,
@@ -1453,7 +1478,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
      color: Color,
      /// 行高与字号之比。
      line: f32,
-@@ -966,6 +969,7 @@ struct Para {
+@@ -1016,6 +1019,7 @@ struct Para {
  /// 代码块里一行的排法。
  #[derive(Clone, Copy)]
  struct Row {
@@ -1461,7 +1486,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
      /// 一行最宽多少（逻辑像素），再宽就折。
      room: f32,
      /// 字号（逻辑像素）。
-@@ -1003,7 +1007,8 @@ impl Cx<'_, '_> {
+@@ -1053,7 +1057,8 @@ impl Cx<'_, '_> {
          let mut first_baseline = None;
          let mut below: Option<f32> = None;
          for block in blocks {
@@ -1471,7 +1496,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
              if let Some(below) = below {
                  top += below.max(margin_top);
              }
-@@ -1122,7 +1127,7 @@ impl Cx<'_, '_> {
+@@ -1172,7 +1177,7 @@ impl Cx<'_, '_> {
                      color: self.colors.muted,
                      ..env
                  };
@@ -1480,7 +1505,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
                  // 列比缩进还窄时宽度不能为负：其中的图表按宽度缩放字号。
                  let width = (width - indent).max(1.0);
                  let flow = self.blocks(blocks, x + indent, y, width, env, out);
-@@ -1181,15 +1186,19 @@ impl Cx<'_, '_> {
+@@ -1235,15 +1240,19 @@ impl Cx<'_, '_> {
      ) {
          let size = self.base;
          let baseline = baseline.unwrap_or_else(|| {
@@ -1504,7 +1529,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
              color,
              span: None,
          });
-@@ -1251,7 +1260,7 @@ impl Cx<'_, '_> {
+@@ -1305,7 +1314,7 @@ impl Cx<'_, '_> {
          out: &mut Out,
      ) -> Flow {
          let base = self.base;
@@ -1513,7 +1538,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
          let content_x = x + indent;
          let room = (width - indent).max(1.0);
          let inner = Env {
-@@ -1262,7 +1271,7 @@ impl Cx<'_, '_> {
+@@ -1316,7 +1325,7 @@ impl Cx<'_, '_> {
          let mut first_baseline = None;
          for (i, item) in items.iter().enumerate() {
              if i > 0 {
@@ -1522,7 +1547,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
              }
              // 记号后面没有空格的空项，或光标在记号上、记号随正文显示为原文时：按文字排在列表的
              // 左边缘，不画圆点、序号和勾选框。
-@@ -1300,7 +1309,7 @@ impl Cx<'_, '_> {
+@@ -1354,7 +1363,7 @@ impl Cx<'_, '_> {
              }
              // 空的一项也占一行。
              top += flow.height.max(if item.blocks.is_empty() {
@@ -1531,7 +1556,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
              } else {
                  0.0
              });
-@@ -1318,18 +1327,25 @@ impl Cx<'_, '_> {
+@@ -1372,18 +1381,25 @@ impl Cx<'_, '_> {
      /// 文字后新段落的位置相同，输入第一个字时内容不移动。
      fn blank_lines(&mut self, blanks: &[usize], x: f32, y: f32, width: f32, out: &mut Out) -> f32 {
          let size = self.base;
@@ -1560,7 +1585,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
          let source = u32::try_from(source).unwrap_or(0);
          let piece = self.code_piece("", source, &[], row);
          self.paste(&piece, x, y + gap, source, &mut out.items);
-@@ -1351,9 +1367,6 @@ pub struct Out {
+@@ -1405,9 +1421,6 @@ pub struct Out {
      pub preview: Option<(u32, f32)>,
  }
  
@@ -1570,7 +1595,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
  /// 分隔线的粗细（逻辑像素）：正文字号的四分之一。
  fn rule_height(base: f32) -> f32 {
      (base * 0.25).round()
-@@ -1363,14 +1376,21 @@ fn rule_height(base: f32) -> f32 {
+@@ -1417,14 +1430,21 @@ fn rule_height(base: f32) -> f32 {
  ///
  /// `tight` 为真时在列表项里：段落之间不额外留空，嵌套的列表之前只留出列表项之间的间距。
  pub fn margins(block: &Block, base: f32, tight: bool) -> (f32, f32) {
@@ -1601,7 +1626,7 @@ index 04cc861389dfa07c1b9a71c381de70b968942dbc..a92d965c19ac4023452cf952717c7f6e
  }
  
 diff --git a/crates/winc-typeset/src/memo.rs b/crates/winc-typeset/src/memo.rs
-index bcce5b1b00f8da93561effff7e8a9ffc6087338c..e39c7948245720584f24bc53578b56a9c0d003cd 100644
+index f70abe36dd90f8b170016087098ca958fd346563..670b1b32feaefd01dcb7cb1b8dbfa81ba33e6732 100644
 --- a/crates/winc-typeset/src/memo.rs
 +++ b/crates/winc-typeset/src/memo.rs
 @@ -233,6 +233,7 @@ impl Para {
@@ -1613,10 +1638,10 @@ index bcce5b1b00f8da93561effff7e8a9ffc6087338c..e39c7948245720584f24bc53578b56a9
      }
  }
 diff --git a/crates/winc-typeset/src/raw.rs b/crates/winc-typeset/src/raw.rs
-index e0dd61ad5ce689711fa216d5e6a5b3311b265c15..bcce5d6e72fd58b4bb3a80596a4afaf50387276f 100644
+index d45065dca1718523decbe5f7846a1dcf861c8bd5..c2fd0877264dca5d0e7d3364b369a51e65b4641c 100644
 --- a/crates/winc-typeset/src/raw.rs
 +++ b/crates/winc-typeset/src/raw.rs
-@@ -209,6 +209,7 @@ impl Cx<'_, '_> {
+@@ -219,6 +219,7 @@ impl Cx<'_, '_> {
          let line_h = (size * 1.45).round();
          let m = self.frame.metrics(Font::mono(size));
          let row = Row {
@@ -1624,7 +1649,7 @@ index e0dd61ad5ce689711fa216d5e6a5b3311b265c15..bcce5d6e72fd58b4bb3a80596a4afaf5
              room: width.max(size),
              size,
              line_h,
-@@ -254,6 +255,7 @@ impl Cx<'_, '_> {
+@@ -264,6 +265,7 @@ impl Cx<'_, '_> {
          let size = self.base * 0.85;
          let m = self.frame.metrics(Font::mono(size));
          let row = Row {
@@ -1632,7 +1657,7 @@ index e0dd61ad5ce689711fa216d5e6a5b3311b265c15..bcce5d6e72fd58b4bb3a80596a4afaf5
              room: width.max(size),
              size,
              line_h: (size * 1.45).round(),
-@@ -305,15 +307,18 @@ impl Cx<'_, '_> {
+@@ -315,15 +317,18 @@ impl Cx<'_, '_> {
          let blanks = blanks(raw);
          let text = block.get(leaf.clone()).unwrap_or_default();
          let text = &text[..text.trim_end().len()];
@@ -1656,7 +1681,7 @@ index e0dd61ad5ce689711fa216d5e6a5b3311b265c15..bcce5d6e72fd58b4bb3a80596a4afaf5
              descent: m.descent,
          };
 diff --git a/crates/winc-typeset/src/table.rs b/crates/winc-typeset/src/table.rs
-index 7a6c95103432c58f17b5559702bea9e5e98b5886..06310c9b4b9a3db63823034346b310caf865506c 100644
+index b5841777b96274c480cbccb5119c0aaf3e7b041e..9678c1c599c8cbfb03a5af038e1a4b29408245db 100644
 --- a/crates/winc-typeset/src/table.rs
 +++ b/crates/winc-typeset/src/table.rs
 @@ -17,9 +17,13 @@ impl Cx<'_, '_> {

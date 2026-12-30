@@ -1,296 +1,245 @@
-diff --git a/crates/winc-app/src/app/plugins/code/nodes.rs b/crates/winc-app/src/app/plugins/code/nodes.rs
-index c9ef7ed92708c6bc421386af131df8ff0d8e5b22..77bdbe52ad4a9cf71e08418cba6771b02d62edff 100644
---- a/crates/winc-app/src/app/plugins/code/nodes.rs
-+++ b/crates/winc-app/src/app/plugins/code/nodes.rs
-@@ -454,6 +454,23 @@ fn kind(item: &Json, id: Option<&str>, reader: &Reader) -> Option<NodeKind> {
-             let label = url.as_deref().or(id)?;
-             Some(NodeKind::Link {
-                 text: text().unwrap_or_else(|| clip(label, MAX_TEXT)),
-+                tree: if url.is_none() {
-+                    item.get("tree").and_then(|tree| {
-+                        Some(crate::app::plugins::pages::TreeRow {
-+                            depth: tree.get("depth")?.as_number()?.clamp(0.0, 64.0) as u8,
-+                            expanded: tree.get("expanded").and_then(Json::as_bool),
-+                            selected: flag(tree, "selected"),
-+                            folder: flag(tree, "folder"),
-+                            icon: match tree.get("icon").and_then(Json::as_str) {
-+                                Some("project") => "project.csproj",
-+                                Some("solution") => "solution.slnx",
-+                                _ => "",
-+                            },
-+                        })
-+                    })
-+                } else {
-+                    None
-+                },
-                 url,
-             })
-         }
-diff --git a/crates/winc-app/src/app/plugins/page_input.rs b/crates/winc-app/src/app/plugins/page_input.rs
-index 8a9ab0bf4c17365d36a2d32ba92c708d53936ada..e813d18f7058e9f89f1cc77c1c02ef78888cb002 100644
---- a/crates/winc-app/src/app/plugins/page_input.rs
-+++ b/crates/winc-app/src/app/plugins/page_input.rs
-@@ -13,6 +13,7 @@ pub(crate) use timers::AnimButton;
- 
- use std::sync::Arc;
- 
-+use winc_config::Json;
- use winc_editor::{DocumentId, Reading};
- use winit::keyboard::{Key, NamedKey};
- 
-@@ -31,6 +32,9 @@ pub(crate) enum HitKind {
-     Inert,
-     /// 链接，显示手形光标。
-     Link,
-+    Tree {
-+        arrow: Option<f32>,
-+    },
-     /// 输入框，显示文本光标，按下即放置光标。
-     Field(Option<winc_editor::panes::PaneId>),
-     /// 可点击的容器，点击时把标识发回插件，范围内的控件优先。
-@@ -275,6 +279,7 @@ impl App {
-             matches!(
-                 hit.kind,
-                 HitKind::Field(_)
-+                    | HitKind::Tree { .. }
-                     | HitKind::Dropdown
-                     | HitKind::Slider(_)
-                     | HitKind::Anim(AnimButton::Scrub)
-@@ -380,13 +385,31 @@ impl App {
-                 if let Some(page) = self.plugin_page_mut(doc) {
-                     page.focus = match kind {
-                         HitKind::Button => Some(id),
--                        HitKind::Link if hit.url.is_none() && page.action_of(&id).is_some() => {
-+                        HitKind::Link | HitKind::Tree { .. }
-+                            if hit.url.is_none() && page.action_of(&id).is_some() =>
-+                        {
-                             Some(id)
-                         }
-                         _ => None,
-                     };
-                 }
--                self.run_page_action(doc, action);
-+                if let HitKind::Tree { arrow } = kind {
-+                    let (x, y) = self.pointer.mouse;
-+                    let count = self.click_count(x, y);
-+                    let disclosure = arrow.is_some_and(|left| x >= left - 4. && x < left + 13.);
-+                    self.send_page_event(
-+                        doc,
-+                        PageEvent::ViewClick(
-+                            hit.id.to_string(),
-+                            Json::object([
-+                                ("clicks", Json::Number(f64::from(count))),
-+                                ("disclosure", Json::Bool(disclosure)),
-+                            ]),
-+                        ),
-+                    );
-+                } else {
-+                    self.run_page_action(doc, action);
-+                }
-             }
-         }
-         self.request_redraw();
-diff --git a/crates/winc-app/src/app/plugins/pages.rs b/crates/winc-app/src/app/plugins/pages.rs
-index f3fd9c66b319fd33d4b84db312561fc5184141ed..2f00da1c7e60c2cf8b166c93a9f580acd111a8d6 100644
---- a/crates/winc-app/src/app/plugins/pages.rs
-+++ b/crates/winc-app/src/app/plugins/pages.rs
-@@ -27,7 +27,7 @@ pub(crate) use shown::{AnimState, MAX_SPAN_LINKS, PageView, Reveal, link_index,
- pub(crate) use tree::{
-     MAX_CODE_INPUTS, MAX_CONTROLS, MAX_DEPTH, MAX_INPUTS, MAX_METADATA, MAX_NODES, MAX_PAGE_TEXT,
-     NodeKind, Nodes, PageNode, PageTree, RichText, Span, SpanColor, SpanStyle, TextTarget, Tone,
--    tabs_key,
-+    TreeRow, tabs_key,
- };
- pub(super) use typeset::record_controls;
- pub(crate) use typeset::{
-diff --git a/crates/winc-app/src/app/plugins/pages/tree.rs b/crates/winc-app/src/app/plugins/pages/tree.rs
-index b358e62eae4b74fc46bcaeb6a235e71bac2209da..a0d72404319432c14da5debcf2c56e5c899df8c1 100644
---- a/crates/winc-app/src/app/plugins/pages/tree.rs
-+++ b/crates/winc-app/src/app/plugins/pages/tree.rs
-@@ -136,6 +136,16 @@ impl RichText {
-     }
+diff --git a/crates/winc-app/src/app/plugins/code/nodes/item_tree.rs b/crates/winc-app/src/app/plugins/code/nodes/item_tree.rs
+index fe0a9b3ba35037e84a9d40f4951f9342e3c33fc9..f7d99bd3198118cfe241effc7ee45eb6ca8fbe21 100644
+--- a/crates/winc-app/src/app/plugins/code/nodes/item_tree.rs
++++ b/crates/winc-app/src/app/plugins/code/nodes/item_tree.rs
+@@ -40,6 +40,7 @@ pub(super) fn read(item: &Json, reader: &mut Reader<'_>) -> Option<ItemTree> {
+         icons: items.icons.into(),
+         selected,
+         scroll_x: flag(item, "scrollX"),
++        double_click: flag(item, "doubleClick"),
+     })
  }
  
-+/// Native tree presentation for a clickable page row.
-+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-+pub(crate) struct TreeRow {
-+    pub depth: u8,
-+    pub expanded: Option<bool>,
-+    pub folder: bool,
-+    pub selected: bool,
-+    pub icon: &'static str,
-+}
-+
- /// 节点的种类和内容。
- #[derive(Debug, Clone, PartialEq, Eq, Hash)]
- pub(crate) enum NodeKind {
-@@ -162,6 +172,7 @@ pub(crate) enum NodeKind {
-         text: String,
-         /// 有地址时打开地址，否则发回节点标识。
-         url: Option<String>,
-+        tree: Option<TreeRow>,
-     },
-     /// 无序或有序的列表。
-     List {
-diff --git a/crates/winc-app/src/plugin_page.rs b/crates/winc-app/src/plugin_page.rs
-index fca73505916dfd1f43bcdc6bed7db920eab7217e..3f17a472c2a857b3d093a3fd03bc97cfb82f3a65 100644
---- a/crates/winc-app/src/plugin_page.rs
-+++ b/crates/winc-app/src/plugin_page.rs
-@@ -149,6 +149,7 @@ pub(crate) enum RowKind {
-         key: Arc<str>,
-         /// 点击时的去向。
-         target: LinkTarget,
-+        tree: Option<crate::app::plugins::pages::TreeRow>,
-     },
-     /// 列表。
-     List {
-@@ -362,6 +363,7 @@ impl PageRow {
- /// 相邻两行之间按种类而定的间距类别。
- #[derive(Debug, Clone, Copy, PartialEq, Eq)]
- pub(crate) enum Gap {
-+    Tree,
-     /// 按钮。
-     Button,
-     /// 标题。
-diff --git a/crates/winc-app/src/plugin_page/flow.rs b/crates/winc-app/src/plugin_page/flow.rs
-index 26828b6f2af4efa0778affce863e9aa436c57b88..7a095e38c2f5ec2d43a13a0e5f379fd3e8222f93 100644
---- a/crates/winc-app/src/plugin_page/flow.rs
-+++ b/crates/winc-app/src/plugin_page/flow.rs
-@@ -31,6 +31,7 @@ const HEAD_GAP: f32 = 4.0;
- /// 节点在一列中与相邻节点的间距类别。
- pub(super) fn gap_kind(node: &PageNode) -> Gap {
-     match node.kind {
-+        NodeKind::Link { tree: Some(_), .. } => Gap::Tree,
-         NodeKind::Button { .. } => Gap::Button,
-         NodeKind::Heading(_) => Gap::Heading,
-         _ => Gap::Other,
-@@ -40,6 +41,7 @@ pub(super) fn gap_kind(node: &PageNode) -> Gap {
- /// 一列中相邻两个节点之间的间距（逻辑像素）。
- pub(super) fn between(prev: Gap, next: Gap) -> f32 {
-     match (prev, next) {
-+        (Gap::Tree, Gap::Tree) => 0.0,
-         (Gap::Button, Gap::Button) => 8.0,
-         (_, Gap::Heading) => 20.0,
-         (Gap::Heading, _) => 8.0,
-@@ -581,13 +583,14 @@ impl Flow<'_> {
-                 let h = 2.0 * pad + runs.len() as f32 * code_line(size);
-                 (RowKind::Code(runs), h, width)
+@@ -99,6 +100,7 @@ impl<'j> Items<'_, '_, 'j> {
+             parent,
+             end: 0,
+             expandable: flag(item, "expandable"),
++            expand_on_arrow_only: flag(item, "expandOnArrowOnly"),
+             expanded: item.get("expanded").and_then(Json::as_bool),
+         });
+ 
+diff --git a/crates/winc-app/src/app/plugins/page_input.rs b/crates/winc-app/src/app/plugins/page_input.rs
+index 48914851505b3d865ae2dd28a60c83a3a7fd31e0..64f0f7007c7ed3f275a9dc6b623c0045b8ec493a 100644
+--- a/crates/winc-app/src/app/plugins/page_input.rs
++++ b/crates/winc-app/src/app/plugins/page_input.rs
+@@ -56,7 +56,7 @@ pub(crate) enum HitKind {
+     /// 可关闭标签右侧的内联关闭按钮：子节点序号和标题散列。
+     TabClose(u16, u64),
+     /// 树形列表的一行，值为所示的项在本帧各行中的序号。
+-    TreeRow(usize),
++    TreeRow(usize, Option<f32>),
+     /// Markdown 折叠块的标题，`id` 保存含开合标识的内部地址。
+     Details(u64),
+     /// 图片在本帧热点组中的序号。
+@@ -213,7 +213,7 @@ impl super::pages::PluginPage {
              }
--            NodeKind::Link { text, url } => {
-+            NodeKind::Link { text, url, tree } => {
-                 let target = match (url, &node.id) {
-                     (Some(url), _) => LinkTarget::Url(Arc::from(url.as_str())),
-                     (_, Some(id)) => LinkTarget::Click(id.clone()),
-                     _ => return 0.0,
-                 };
--                let Some(lines) = self.lines(node, text, width, body) else {
-+                let wrap = if tree.is_some() { f32::MAX } else { width };
-+                let Some(lines) = self.lines(node, text, wrap, body) else {
-                     return 0.0;
-                 };
-                 let h = lines.len() as f32 * text_h;
-@@ -598,8 +601,17 @@ impl Flow<'_> {
-                     LinkTarget::Url(_) => Arc::from(link_key(node.scope(path), 0)),
-                     LinkTarget::Click(id) => id.clone(),
-                 };
--                let kind = RowKind::Link { lines, key, target };
--                (kind, h, widest.ceil().min(width))
-+                let kind = RowKind::Link {
-+                    lines,
-+                    key,
-+                    target,
-+                    tree: *tree,
-+                };
-+                if tree.is_some() {
-+                    (kind, (text_h + 4.0).max(26.0), width)
-+                } else {
-+                    (kind, h, widest.ceil().min(width))
-+                }
-             }
-             NodeKind::List { items, ordered } => {
-                 let Some(row) = self.list(node, items, *ordered, width) else {
-diff --git a/crates/winc-app/src/view/plugin_page.rs b/crates/winc-app/src/view/plugin_page.rs
-index ec9a055491bb77d325b925fbcc25f487fc48a894..ef112c314d3fae251be88939e095cb2ea0e1fe47 100644
---- a/crates/winc-app/src/view/plugin_page.rs
-+++ b/crates/winc-app/src/view/plugin_page.rs
-@@ -973,7 +973,79 @@ fn draw_row(
-             media::animation(app, frame, paint, (key, anim), rect, (*width, *scale))
+             HitKind::Anim(_) => self.action_of(id) == Some(PageAction::Anim),
+             HitKind::Details(scope) => !scrolled && self.has_visible_scope(scope),
+-            HitKind::Ink(..) | HitKind::TreeRow(_) => true,
++            HitKind::Ink(..) | HitKind::TreeRow(..) => true,
+             HitKind::Field(_) | HitKind::Inert | HitKind::Image(_) => false,
          }
-         RowKind::Code(runs) => draw_code(app, frame, paint, runs, rect, clip),
--        RowKind::Link { lines, key, target } => {
-+        RowKind::Link {
-+            lines,
-+            key,
-+            target,
-+            tree: Some(tree),
-+        } => {
-+            let p = &app.palette;
-+            let focused = paint.focused(key);
-+            let hovered = region_hovered(app, rect.intersect(area));
-+            if let Some(fill) = row_color(p, tree.selected || focused, focused, hovered) {
-+                frame.rect_clipped(rect.inset(0.0, 1.0), RADIUS_ROW, fill, area);
-+            }
-+            let cy = icon_center_y(app, rect, size);
-+            let depth = f32::from(tree.depth).min(((rect.w - 92.0) / TREE_INDENT).max(0.0).floor());
-+            let mut left = rect.x + 8.0;
-+            for _ in 0..depth as usize {
-+                if app.config.tree_show_indent_guides != Some(false) {
-+                    frame.rect_clipped(
-+                        Rect::new(left + 4.0, y, 1.0, rect.h),
-+                        0.0,
-+                        p.indent_guide,
-+                        clip,
-+                    );
+     }
+@@ -303,7 +303,7 @@ impl App {
+             .is_some_and(|(_, hit)| {
+                 !matches!(
+                     hit.kind,
+-                    HitKind::Field(_) | HitKind::Inert | HitKind::TreeRow(_)
++                    HitKind::Field(_) | HitKind::Inert | HitKind::TreeRow(..)
+                 )
+             })
+     }
+@@ -340,7 +340,7 @@ impl App {
+         };
+         let (rect, hit) = self.page_hit_at(at, self.pointer.mouse)?;
+         let tip = match hit.kind {
+-            HitKind::TreeRow(at) if hit.tip.is_none() => self.tree_row_tip(&hit, at),
++            HitKind::TreeRow(at, _) if hit.tip.is_none() => self.tree_row_tip(&hit, at),
+             _ => hit.tip,
+         };
+         Some((rect, tip?))
+@@ -453,9 +453,21 @@ impl App {
+             | HitKind::Repeat => self.click_control(doc, &id, kind, rect),
+             HitKind::Tab(at, _) => self.click_page_tab(doc, &id, at),
+             HitKind::TabClose(at, _) => self.close_page_tab(doc, &id, at),
+-            HitKind::TreeRow(at) => {
++            HitKind::TreeRow(at, arrow) => {
++                let (x, y) = self.pointer.mouse;
++                let disclosure = arrow.is_some_and(|center| (center - x).abs() <= 8.);
++                if self
++                    .plugin_page(doc)
++                    .and_then(|page| page.item_tree(&id))
++                    .is_some_and(|tree| tree.double_click)
++                {
++                    // Press already selected the row. Keyboard activation bypasses this gate.
++                    if self.click_count(x, y) != (if disclosure { 1 } else { 2 }) {
++                        return;
++                    }
 +                }
-+                left += TREE_INDENT;
+                 if let Some((item, _)) = self.hits.page_items.get(at).cloned() {
+-                    self.click_tree_item(doc, &id, &item);
++                    self.click_tree_item(doc, &id, &item, disclosure);
+                 }
+             }
+             HitKind::Details(scope) => self.toggle_page_details(doc, scope, &id),
+diff --git a/crates/winc-app/src/app/plugins/page_input/item_tree.rs b/crates/winc-app/src/app/plugins/page_input/item_tree.rs
+index 74239b6f3bcb667b573331788de525f87bf07a9b..f2706cf187587cbf2aa9ae4e5b1637e61e5b0206 100644
+--- a/crates/winc-app/src/app/plugins/page_input/item_tree.rs
++++ b/crates/winc-app/src/app/plugins/page_input/item_tree.rs
+@@ -20,7 +20,7 @@ impl App {
+     /// 本帧第 `index` 个命中范围为列表的一行时，返回它所示的项。按下和松开据此核对是否为同一项。
+     pub(crate) fn page_tree_row(&self, index: usize, at: (f32, f32)) -> Option<PageItem> {
+         let (_, hit) = self.page_hit_at(index, at)?;
+-        let HitKind::TreeRow(at) = hit.kind else {
++        let HitKind::TreeRow(at, _) = hit.kind else {
+             return None;
+         };
+         let (item, _) = self.hits.page_items.get(at)?;
+@@ -62,7 +62,13 @@ impl App {
+ 
+     /// 点击了页面 `doc` 的列表 `id` 中的项 `item`，或在它上面按了回车：选中它，展开或收起它的
+     /// 子项，然后通知插件。内容中已没有这一项时不做什么。
+-    pub(super) fn click_tree_item(&mut self, doc: DocumentId, id: &str, item: &str) {
++    pub(super) fn click_tree_item(
++        &mut self,
++        doc: DocumentId,
++        id: &str,
++        item: &str,
++        disclosure: bool,
++    ) {
+         let Some((tree, _)) = self.page_tree(doc, id) else {
+             return;
+         };
+@@ -71,8 +77,11 @@ impl App {
+         };
+         let item = &tree.items[at];
+         self.select_tree_item(doc, id, &tree, at);
+-        if item.expandable {
++        if item.expandable && (disclosure || !item.expand_on_arrow_only) {
+             self.toggle_tree_item(doc, id, &tree, at);
++            if item.expand_on_arrow_only {
++                return;
 +            }
-+            let arrow = tree.expanded.map(|_| left);
-+            if let Some(open) = tree.expanded {
-+                let angle = if open {
-+                    std::f32::consts::FRAC_PI_2
-+                } else {
-+                    0.0
-+                };
-+                icons::chevron_turned(frame, (left + 4.0, cy), 6.0, angle, p.text_dim, clip);
-+            }
-+            left += 14.0;
-+            let text = lines.iter().next().map_or("", |(_, text)| text);
-+            if tree.folder {
-+                icons::folder(
-+                    frame,
-+                    (left, (cy - 6.0).round()),
-+                    tree.expanded == Some(true),
-+                    p.folder,
-+                    clip,
-+                );
-+            } else {
-+                let name = if tree.icon.is_empty() {
-+                    text
-+                } else {
-+                    tree.icon
-+                };
-+                draw_file_icon(frame, app, (left + 1.5, cy), name, clip);
-+            }
-+            left += 21.0;
-+            let label = ellipsize(frame, text, size, (rect.right() - left - 8.0).max(0.0));
-+            frame.text(
-+                Font::ui(size),
-+                (left, ui_baseline(app, rect, size)),
-+                &label,
-+                p.text,
-+                clip,
-+            );
-+            push_link(app, (rect, area), doc, target);
-+            if let Some((_, hit)) = app.hits.plugin_page.last_mut() {
-+                hit.kind = HitKind::Tree { arrow };
-+            }
-+        }
-+        RowKind::Link {
-+            lines,
-+            key,
-+            target,
-+            tree: None,
-+        } => {
-             let accent = app.palette.accent;
-             let font = Font::ui(size);
-             draw_lines(
+         }
+         let (id, item) = (id.to_owned(), item.id.to_string());
+         self.send_page_event(doc, PageEvent::ClickItem { id, item });
+@@ -212,7 +221,7 @@ impl App {
+             }
+             _ if space || *key == Key::Named(NamedKey::Enter) => {
+                 if current.is_some() {
+-                    self.click_tree_item(doc, &id, &item.id);
++                    self.click_tree_item(doc, &id, &item.id, false);
+                     self.reveal_page_focus(doc, &id);
+                 }
+                 return true;
+diff --git a/crates/winc-app/src/app/plugins/pages/item_tree.rs b/crates/winc-app/src/app/plugins/pages/item_tree.rs
+index 7fa63f3fb34763493c6607f0f32272fe51da521d..12a55a6e3fbccefa39c4002f00a38366f98aa11f 100644
+--- a/crates/winc-app/src/app/plugins/pages/item_tree.rs
++++ b/crates/winc-app/src/app/plugins/pages/item_tree.rs
+@@ -52,6 +52,8 @@ pub(crate) struct TreeItem {
+     pub end: u32,
+     /// 是否可以展开：有子项，或插件说明子项尚未给出。
+     pub expandable: bool,
++    /// Activate the label independently of the disclosure arrow.
++    pub expand_on_arrow_only: bool,
+     /// 插件给出的展开状态，没有给出时为 `None`。显示的状态见 [`TreeState`]。
+     pub expanded: Option<bool>,
+ }
+@@ -67,6 +69,8 @@ pub(crate) struct ItemTree {
+     pub selected: Option<Option<Arc<str>>>,
+     /// 放不下的行是否横向滚动。为假时缩进有上限，放不下的文字截短或淡出。
+     pub scroll_x: bool,
++    /// Select on press and activate labels on double-click.
++    pub double_click: bool,
+ }
+ 
+ impl ItemTree {
+diff --git a/crates/winc-app/src/app/snapshot/settings/plugins/code_nodes.rs b/crates/winc-app/src/app/snapshot/settings/plugins/code_nodes.rs
+index 0cad5f94b010a6f02deac2c098890e91366aeda3..7ed48fef3a9b963a0e62f2bdaee433ba3b4402d4 100644
+--- a/crates/winc-app/src/app/snapshot/settings/plugins/code_nodes.rs
++++ b/crates/winc-app/src/app/snapshot/settings/plugins/code_nodes.rs
+@@ -614,3 +614,44 @@ fn page_clicks_follow_the_pressed_control_across_updates() {
+     }
+     delete_for_test(&dir).unwrap();
+ }
++
++#[test]
++fn branch_label_activates_without_toggling_and_arrow_only_expands() {
++    let (mut app, dir) = page_app("plugin-branch-activation");
++    let tree = Json::parse(
++        r#"{"type":"tree","id":"tree","doubleClick":true,"items":[
++        {"id":"project","text":"Demo","expandOnArrowOnly":true,
++         "items":[{"id":"file","text":"Demo.cs"}]}
++    ]}"#,
++    )
++    .unwrap();
++    render_nodes(&mut app, vec![tree]);
++    paint(&mut app);
++    app.code_fake_sent("acme.a");
++    let label = tree_rows(&app)[0].1;
++    let arrow = app
++        .hits
++        .plugin_page
++        .iter()
++        .find_map(|(_, hit)| match hit.kind {
++            HitKind::TreeRow(_, Some(x)) => Some((x, label.1)),
++            _ => None,
++        })
++        .unwrap();
++    click(&mut app, label);
++    assert_eq!(tree_events(&mut app), [r#"selected - "project""#]);
++    click(&mut app, label);
++    paint(&mut app);
++    assert_eq!(tree_events(&mut app), ["click project"]);
++    assert_eq!(tree_ids(&app), ["project"]);
++    click(&mut app, arrow);
++    paint(&mut app);
++    assert_eq!(tree_events(&mut app), ["expanded project true"]);
++    assert_eq!(tree_ids(&app), ["project", "file"]);
++    click(&mut app, label);
++    click(&mut app, label);
++    paint(&mut app);
++    assert_eq!(tree_events(&mut app), ["click project"]);
++    assert_eq!(tree_ids(&app), ["project", "file"]);
++    delete_for_test(&dir).unwrap();
++}
+diff --git a/crates/winc-app/src/view/plugin_page/item_tree.rs b/crates/winc-app/src/view/plugin_page/item_tree.rs
+index 7a447b9b1d6a15a838c4d1b39aa0b6f9dccbda1c..0554349929e447a9db095b245f0f00554c47e1c0 100644
+--- a/crates/winc-app/src/view/plugin_page/item_tree.rs
++++ b/crates/winc-app/src/view/plugin_page/item_tree.rs
+@@ -103,7 +103,10 @@ pub(super) fn draw(
+             doc: paint.doc,
+             id: Arc::clone(id),
+             url: None,
+-            kind: HitKind::TreeRow(app.hits.page_items.len()),
++            kind: HitKind::TreeRow(
++                app.hits.page_items.len(),
++                item.expandable.then(|| place.arrow_center_x()),
++            ),
+             tip: item.tip.clone(),
+         };
+         let bounds = match flush {
+diff --git a/crates/winc-app/src/view/workspace/sidebar/row.rs b/crates/winc-app/src/view/workspace/sidebar/row.rs
+index 8a8117307bc24923a7deee276f4b1622036f166f..4b2b9f6c753c3b0ac1c77c0974293a1426a27f1a 100644
+--- a/crates/winc-app/src/view/workspace/sidebar/row.rs
++++ b/crates/winc-app/src/view/workspace/sidebar/row.rs
+@@ -85,6 +85,10 @@ impl TreeRow {
+         self.rect.x + 14.0 + self.shift
+     }
+ 
++    pub(in crate::view) fn arrow_center_x(&self) -> f32 {
++        self.indent() + self.depth as f32 * TREE_INDENT + 4.0
++    }
++
+     /// 图标所在列的左边和图标的垂直中心。
+     pub(in crate::view) fn icon_at(&self, app: &App) -> (f32, f32) {
+         let x = self.indent() + self.depth as f32 * TREE_INDENT;
+@@ -107,7 +111,7 @@ impl TreeRow {
+ 
+         let (x, cy) = self.icon_at(app);
+         if let Some(open) = arrow {
+-            let center = (indent + self.depth as f32 * TREE_INDENT + 4.0, cy);
++            let center = (self.arrow_center_x(), cy);
+             icons::chevron_turned(frame, center, 6.0, open * FRAC_PI_2, p.text_dim, clip);
+         }
+         match icon {

@@ -4,14 +4,14 @@ import subprocess
 import sys
 from workspace import patched_source, root, target_dir
 
-source = patched_source()
 data = root / ".winc-conf"
 bin_dir = target_dir / "debug"
 
-subprocess.run(
-    ["cargo", "build", "--locked", "-p", "winc", "-p", "winc-pty"],
-    cwd=source, check=True,
-)
+with patched_source() as source:
+    subprocess.run(
+        ["cargo", "build", "--locked", "-p", "winc", "-p", "winc-pty"],
+        cwd=source, check=True,
+    )
 
 # A blank config prevents Winc from importing the installed editor's session.
 data.mkdir(exist_ok=True)

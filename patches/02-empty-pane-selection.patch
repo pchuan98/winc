@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/lifecycle/window/layout.rs b/crates/winc-app/src/app/lifecycle/window/layout.rs
-index ee1e29585470fee1687507ef42fe7a5383a476a9..efd8e3863460fee44831eb41a95a4f9116d15db2 100644
+index a2667d9e727993b1a7066afe6d0012503a4ea2fd..ef743e8550ab5fdd90717ecbf2241daabab1b5cc 100644
 --- a/crates/winc-app/src/app/lifecycle/window/layout.rs
 +++ b/crates/winc-app/src/app/lifecycle/window/layout.rs
-@@ -13,6 +13,14 @@ impl App {
+@@ -30,6 +30,14 @@ impl App {
      ///
      /// 窗口尺寸、面板宽度、标签或预览状态变化后调用；面板跟着焦点关闭也在这一步完成。
      pub(crate) fn relayout(&mut self) {
@@ -18,7 +18,7 @@ index ee1e29585470fee1687507ef42fe7a5383a476a9..efd8e3863460fee44831eb41a95a4f91
              self.sync_snippet();
          }
 diff --git a/crates/winc-app/src/app/snapshot/settings/appearance.rs b/crates/winc-app/src/app/snapshot/settings/appearance.rs
-index 25da097d3da991e0fdd83010672abfb62ee7d0c3..b5e1966d3db8fd9d7c1e7d3afa7c79e9929e18a1 100644
+index c5f52cdc4300530101dc6c94b55381b6685c21a3..4cda35ee4743a872a5f0fa4fbf5a85d66fc75794 100644
 --- a/crates/winc-app/src/app/snapshot/settings/appearance.rs
 +++ b/crates/winc-app/src/app/snapshot/settings/appearance.rs
 @@ -2,6 +2,15 @@
@@ -38,7 +38,7 @@ index 25da097d3da991e0fdd83010672abfb62ee7d0c3..b5e1966d3db8fd9d7c1e7d3afa7c79e9
  ///
  /// 外观固定为浅色：跟随系统时，系统为深色外观的机器上选用浅色主题不改变当前的配色。
 diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
-index 089802a3a7df12488e17181e0bd2bc4474e66356..dcd2e2af703c1e2ad147a36618648af1613968ad 100644
+index 2bbc4ee77893e198684aa07720316cffbd40efb4..373bd502209a9d745c5dfad8dc31e4edc28e5f3b 100644
 --- a/crates/winc-app/src/view/workspace/top_bar.rs
 +++ b/crates/winc-app/src/view/workspace/top_bar.rs
 @@ -364,8 +364,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {

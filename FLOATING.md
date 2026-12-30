@@ -19,7 +19,7 @@ Modals take precedence. Explicit user priority bindings precede hide, plugin bin
 
 Terminal Float uses 70% of the window and receives Escape. Ctrl+J toggles the overlay without a tab bar. While visible, Alt+1 through Alt+9 start or select a numbered session. Each number stays fixed until that shell exits. With `nativeShell: true`, every session uses the configured interactive shell and its integration. Exiting the last session closes the overlay.
 
-In a .NET workspace Ctrl+B opens a native solution browser from that terminal. Choosing a file dismisses the browser, opens the file, and leaves the terminal hidden with its session intact. In a different workspace Ctrl+B operates the native sidebar. The project browser uses the existing JSON-RPC host and native page controls. No external GUI or new window is needed.
+In a local .NET workspace Ctrl+Shift+B opens a native solution browser from that terminal. Choosing a file dismisses the browser, opens the file, and leaves the terminal hidden with its session intact. Ctrl+B operates the native sidebar in all workspaces. The project browser uses the existing JSON-RPC host and native page controls. No external GUI or new window is needed.
 
 ## Configuration
 
@@ -54,18 +54,23 @@ In Settings → Appearance, drag the window and plugin overlay sliders. Release 
 - The user's `keyboard.floating[command].opacity` takes precedence over a plugin's `floating.opacity`, then the global slider. Remove both overrides to follow the slider.
 - `ui.backgroundOpacity` continues to control the wallpaper mix independently.
 
-## Native tree rows
+## Native trees
 
-A page can render a full-width tree row by adding `tree` to a clickable `link` without a URL.
+For a switchable presentation within Files, declare a page with `"where":"fileTree"`, an icon and an optional `when.projectFiles` filter. The host puts the mode switch in the project header. Clicking the active mode returns to folders. Ordinary `sidebar` pages keep their own top-level tabs. The floating browser is a separate `panel` page with independent state.
+
+Use the upstream `tree` node with stable item IDs. Example for a lazy branch:
 
 ```json
-[
-  {"type":"link","id":"src","text":"src","tree":{"depth":0,"folder":true,"expanded":true}},
-  {"type":"link","id":"main","text":"Program.cs","tree":{"depth":1,"selected":true}}
-]
+{"type":"tree","id":"projects","doubleClick":true,"scrollX":true,
+ "items":[{"id":"core","text":"Core","file":"Core.csproj","expandable":true}]}
 ```
 
-Send a flat list of visible rows in display order. Omit `expanded` for leaves. Use `icon` values `solution` or `project` for logical names without extensions. Other files use the theme icon for the label. The host draws guides, chevrons, hover and selection. Tree clicks report clicks and disclosure in winc/click. Winc focuses a tree row on mouse down. The solution browser leaves selection to Winc, toggles a branch on arrow click or label double-click and sends openFile directly on file double-click. Avoid replacing all rows between two clicks.
+With `doubleClick`, pressing selects a row. Double-clicking the label or
+pressing Enter activates it. A single chevron click toggles a branch.
+Omit the flag for upstream single-click behavior. Set `expandOnArrowOnly` on individual branch items to keep label activation independent of folding. For these items the chevron sends only an expansion change, while double-click and Enter send only a click. Use `winc/change` with
+`property: "expanded"`, `item` and `value` for lazy loading. Handle
+`winc/click` with the tree ID and item ID to open a file. The native tree
+handles navigation, selection, folding, icons and horizontal scrolling.
 
 ## Local consent settings
 

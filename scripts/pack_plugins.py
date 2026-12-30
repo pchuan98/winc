@@ -31,8 +31,8 @@ def package_plugins(cli, destination):
 
 
 def main():
-    subprocess.run(["cargo", "build", "--locked", "-p", "winc"],
-                   cwd=patched_source(), check=True)
+    with patched_source() as source:
+        subprocess.run(["cargo", "build", "--locked", "-p", "winc"], cwd=source, check=True)
     cli = target_dir / "debug" / "winc.exe"
     for _, archive in package_plugins(cli, root / "dist"):
         print(archive)
